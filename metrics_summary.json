@@ -1,0 +1,336 @@
+{
+  "cfg": {
+    "seed": 42,
+    "grid_side": 22,
+    "days": 320,
+    "windows": [
+      1,
+      3,
+      7,
+      14,
+      21
+    ],
+    "max_lookback_days": 60,
+    "decay_half_life_days": 12.0
+  },
+  "risk_types": [
+    "flood",
+    "heat",
+    "air",
+    "soil",
+    "industrial"
+  ],
+  "feature_count": 73,
+  "models": {
+    "flood": "/content/envisiongrid_training_stack_ai_final/trained_models_envisiongrid/envisiongrid_stack_flood.joblib",
+    "heat": "/content/envisiongrid_training_stack_ai_final/trained_models_envisiongrid/envisiongrid_stack_heat.joblib",
+    "air": "/content/envisiongrid_training_stack_ai_final/trained_models_envisiongrid/envisiongrid_stack_air.joblib",
+    "soil": "/content/envisiongrid_training_stack_ai_final/trained_models_envisiongrid/envisiongrid_stack_soil.joblib",
+    "industrial": "/content/envisiongrid_training_stack_ai_final/trained_models_envisiongrid/envisiongrid_stack_industrial.joblib"
+  },
+  "metrics": {
+    "flood": {
+      "test_auc": 0.8547444860094097,
+      "test_avg_precision": 0.7184865900913787,
+      "train_rate": 0.306258608815427,
+      "cal_rate": 0.2915160123966942,
+      "test_rate": 0.27892561983471076,
+      "scale_pos_weight": 2.2652143359100494,
+      "top_features_xgb_gain": [
+        [
+          "dist_river_km",
+          292.5110778808594
+        ],
+        [
+          "flood_pressure",
+          273.6880798339844
+        ],
+        [
+          "rain_21d",
+          199.04725646972656
+        ],
+        [
+          "rain_14d",
+          59.85151290893555
+        ],
+        [
+          "drainage_score",
+          53.68177795410156
+        ],
+        [
+          "rain_7d",
+          52.90739822387695
+        ],
+        [
+          "temp_c",
+          38.318485260009766
+        ],
+        [
+          "heat_index_proxy",
+          37.40483474731445
+        ],
+        [
+          "rain_mm",
+          35.865596771240234
+        ],
+        [
+          "humidity",
+          35.83971405029297
+        ],
+        [
+          "rain_3d",
+          31.304790496826172
+        ],
+        [
+          "wind_mps",
+          28.247360229492188
+        ]
+      ]
+    },
+    "heat": {
+      "test_auc": 0.8082839587094084,
+      "test_avg_precision": 0.5776165259511761,
+      "train_rate": 0.3034693526170799,
+      "cal_rate": 0.297004132231405,
+      "test_rate": 0.2775912534435262,
+      "scale_pos_weight": 2.2952256673569544,
+      "top_features_xgb_gain": [
+        [
+          "land_use_mixed",
+          2289.28271484375
+        ],
+        [
+          "land_use_industrial",
+          1598.654296875
+        ],
+        [
+          "land_use_residential",
+          1393.00244140625
+        ],
+        [
+          "impervious_ratio",
+          1180.2447509765625
+        ],
+        [
+          "land_use_green",
+          832.9284057617188
+        ],
+        [
+          "industrial_pressure",
+          767.838623046875
+        ],
+        [
+          "heat_pressure",
+          380.9951477050781
+        ],
+        [
+          "heat_index_proxy",
+          91.77042388916016
+        ],
+        [
+          "temp_c",
+          53.47907638549805
+        ],
+        [
+          "rain_14d",
+          43.219635009765625
+        ],
+        [
+          "humidity",
+          36.59033966064453
+        ],
+        [
+          "rain_7d",
+          24.491178512573242
+        ]
+      ]
+    },
+    "air": {
+      "test_auc": 0.7659925049660454,
+      "test_avg_precision": 0.5714200722837424,
+      "train_rate": 0.30505337465564736,
+      "cal_rate": 0.28428460743801653,
+      "test_rate": 0.28133608815426997,
+      "scale_pos_weight": 2.278114858191054,
+      "top_features_xgb_gain": [
+        [
+          "viol_sevsum_w7",
+          1477.182861328125
+        ],
+        [
+          "viol_intensity_w7",
+          565.7496948242188
+        ],
+        [
+          "viol_count_w7",
+          422.3068542480469
+        ],
+        [
+          "viol_intensity_w14",
+          91.48230743408203
+        ],
+        [
+          "air_stagnation",
+          59.22626876831055
+        ],
+        [
+          "land_use_industrial",
+          56.103729248046875
+        ],
+        [
+          "viol_sevsum_w14",
+          52.79413986206055
+        ],
+        [
+          "viol_recency_decay",
+          44.45997619628906
+        ],
+        [
+          "heat_index_proxy",
+          41.10445785522461
+        ],
+        [
+          "rain_21d",
+          39.07804489135742
+        ],
+        [
+          "rain_14d",
+          38.51353073120117
+        ],
+        [
+          "water_level_mean_3d",
+          38.433319091796875
+        ]
+      ]
+    },
+    "soil": {
+      "test_auc": 0.7753611955037856,
+      "test_avg_precision": 0.43843474681493266,
+      "train_rate": 0.2552255509641873,
+      "cal_rate": 0.2268853305785124,
+      "test_rate": 0.22821969696969696,
+      "scale_pos_weight": 2.918103012109151,
+      "top_features_xgb_gain": [
+        [
+          "rain_21d",
+          277.0709228515625
+        ],
+        [
+          "soil_pressure",
+          232.21380615234375
+        ],
+        [
+          "slope_deg",
+          171.49948120117188
+        ],
+        [
+          "rain_14d",
+          104.51640319824219
+        ],
+        [
+          "humidity",
+          84.11392974853516
+        ],
+        [
+          "rain_7d",
+          82.51155853271484
+        ],
+        [
+          "wind_mps",
+          55.46015167236328
+        ],
+        [
+          "temp_c",
+          52.17191696166992
+        ],
+        [
+          "rain_3d",
+          48.75484085083008
+        ],
+        [
+          "heat_index_proxy",
+          34.15042495727539
+        ],
+        [
+          "rain_mm",
+          26.97835350036621
+        ],
+        [
+          "wind_dispersion",
+          23.487648010253906
+        ]
+      ]
+    },
+    "industrial": {
+      "test_auc": 0.7976986346101703,
+      "test_avg_precision": 0.7263989109009554,
+      "train_rate": 0.3028581267217631,
+      "cal_rate": 0.29545454545454547,
+      "test_rate": 0.28245523415977963,
+      "scale_pos_weight": 2.3018760659465607,
+      "top_features_xgb_gain": [
+        [
+          "land_use_industrial",
+          2808.357177734375
+        ],
+        [
+          "industrial_pressure",
+          1360.036376953125
+        ],
+        [
+          "neighbor_viol_intensity_w7",
+          36.526912689208984
+        ],
+        [
+          "land_use_mixed",
+          23.38013458251953
+        ],
+        [
+          "land_use_residential",
+          21.0958251953125
+        ],
+        [
+          "rain_21d",
+          18.587932586669922
+        ],
+        [
+          "viol_intensity_w21",
+          14.80115795135498
+        ],
+        [
+          "dist_industry_km",
+          14.393089294433594
+        ],
+        [
+          "compl_intensity_w3",
+          13.9737548828125
+        ],
+        [
+          "viol_intensity_w14",
+          13.664678573608398
+        ],
+        [
+          "impervious_ratio",
+          13.158639907836914
+        ],
+        [
+          "viol_sevsum_w14",
+          12.914609909057617
+        ]
+      ]
+    }
+  },
+  "outputs": {
+    "models_dir": "/content/envisiongrid_training_stack_ai_final/trained_models_envisiongrid",
+    "data_dir": "/content/envisiongrid_training_stack_ai_final/generated_demo_data",
+    "base_dir": "/content/envisiongrid_training_stack_ai_final"
+  },
+  "runtime_seconds": 922.6202235221863,
+  "versions": {
+    "numpy": "1.26.4",
+    "pandas": "2.2.2",
+    "sklearn": "1.5.1",
+    "xgboost": "2.1.1",
+    "catboost": "1.2.7"
+  }
+}

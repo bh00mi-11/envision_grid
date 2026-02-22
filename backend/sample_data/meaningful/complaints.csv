@@ -1,0 +1,3 @@
+complaint_id,timestamp,lat,lon,location_name,complaint_type,intensity
+C-WILD-001,2026-02-21T19:40:53.000121,40.71,-74.01,Forest Lookout Point,thick_black_smoke,5
+C-URBAN-001,2026-02-21T20:40:53.000309,40.75,-73.98,Downtown High-Rise Plaza,chemical_odor_nuisance,4

@@ -1,0 +1,5 @@
+violation_id,timestamp,lat,lon,location_name,violation_type,severity,source
+V-WILD-001,2026-02-20T21:40:52.987557,40.71,-74.01,South Wildlife Forest Reserve,illegal_burning_brush,8,Aerial_Patrol
+V-WILD-002,2026-02-21T15:40:52.987749,40.712,-74.012,Wildlife Sanctuary Perimeter,prohibited_campfire,9,Citizen_Report
+V-URBAN-001,2026-02-19T21:40:52.987900,40.75,-73.98,Metropolitan Central District,industrial_exhaust_violation,7,EPA_Sensor_Audit
+V-IND-001,2026-02-21T09:40:52.988055,40.7,-74.05,Eastern Industrial Cluster,chemical_spill_unreported,10,Onsite_Inspection
