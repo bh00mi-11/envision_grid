@@ -13,6 +13,7 @@ import {
     Flame,
     Globe,
     Sparkles,
+    Eye,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -27,6 +28,7 @@ const navItems = [
     { icon: Upload, label: 'Data Ingestion', path: '/ingest' },
     { icon: BarChart3, label: 'Analytics', path: '/analytics' },
     { icon: Sparkles, label: '🎭 Demo Mode', path: '/demo' },
+    { icon: Eye, label: '🎯 Risk Visualized', path: '/risk-viz' },
 ];
 
 export function Sidebar() {

@@ -12,6 +12,7 @@ import { DataIngestion } from '@/pages/DataIngestion';
 import { HotspotsPage } from '@/pages/HotspotsPage';
 import { AnalyticsPage } from '@/pages/AnalyticsPage';
 import { DemoMode } from '@/pages/DemoMode';
+import { RiskVisualized } from '@/pages/RiskVisualized';
 
 // Placeholder for analytics
 const Analytics = () => (
@@ -36,6 +37,7 @@ function App() {
           <Route path="/ingest" element={<DataIngestion />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
           <Route path="/demo" element={<DemoMode />} />
+          <Route path="/risk-viz" element={<RiskVisualized />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </MainLayout>

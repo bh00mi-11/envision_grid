@@ -882,3 +882,714 @@ def demo_run(req: dict):
         "cascade": cascade_result,
         "ai_report": ai_report,
     }
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# RISK VISUALIZED — Dropdown-Driven Cascade Lookup + AI Image Generator
+# ═══════════════════════════════════════════════════════════════════════
+
+# ── CASCADE LOOKUP TABLE ────────────────────────────────────────────────
+# Structure: RISK_AREA_CASCADES[risk_type][area_type] = list of cascade dicts
+# Each effect: { "effect": str, "severity": "HIGH"|"MEDIUM"|"LOW", "emoji": str }
+
+RISK_AREA_CASCADES = {
+    "aqi": {
+        "urban": [
+            {"effect": "Respiratory illness surge", "severity": "HIGH", "emoji": "🫁"},
+            {"effect": "Hospital & ICU overcrowding", "severity": "HIGH", "emoji": "🏥"},
+            {"effect": "School & office closures", "severity": "MEDIUM", "emoji": "🏫"},
+            {"effect": "Traffic disruption from low visibility", "severity": "MEDIUM", "emoji": "🚗"},
+            {"effect": "Tourism & outdoor economy collapse", "severity": "LOW", "emoji": "📉"},
+        ],
+        "coastal": [
+            {"effect": "Marine ecosystem damage from acid deposition", "severity": "HIGH", "emoji": "🐠"},
+            {"effect": "Fishing bans due to water contamination", "severity": "HIGH", "emoji": "🎣"},
+            {"effect": "Tourism & beach closure", "severity": "MEDIUM", "emoji": "🏖️"},
+            {"effect": "Coral bleaching acceleration", "severity": "MEDIUM", "emoji": "🪸"},
+            {"effect": "Respiratory illness in coastal communities", "severity": "LOW", "emoji": "🫁"},
+        ],
+        "agricultural": [
+            {"effect": "Crop damage from acid rain & ozone stress", "severity": "HIGH", "emoji": "🌾"},
+            {"effect": "Soil acidification reducing fertility", "severity": "HIGH", "emoji": "🌱"},
+            {"effect": "Livestock respiratory distress", "severity": "MEDIUM", "emoji": "🐄"},
+            {"effect": "Reduced photosynthesis, lower yields", "severity": "MEDIUM", "emoji": "🌿"},
+            {"effect": "Farm worker health crisis", "severity": "LOW", "emoji": "👨‍🌾"},
+        ],
+        "industrial": [
+            {"effect": "Regulatory shutdown & compliance penalties", "severity": "HIGH", "emoji": "⚖️"},
+            {"effect": "Worker respiratory health crisis", "severity": "HIGH", "emoji": "😷"},
+            {"effect": "Community protests & legal action", "severity": "MEDIUM", "emoji": "✊"},
+            {"effect": "Production slowdown from air quality mandates", "severity": "MEDIUM", "emoji": "🏭"},
+            {"effect": "Supply chain disruption from forced closures", "severity": "LOW", "emoji": "📦"},
+        ],
+        "forest": [
+            {"effect": "Vegetation stress & widespread leaf damage", "severity": "HIGH", "emoji": "🍂"},
+            {"effect": "Wildlife respiratory distress & mortality", "severity": "HIGH", "emoji": "🦌"},
+            {"effect": "Acid rain degrading soil nutrient cycles", "severity": "MEDIUM", "emoji": "🌧️"},
+            {"effect": "Canopy thinning increasing wildfire risk", "severity": "MEDIUM", "emoji": "🔥"},
+            {"effect": "Biodiversity loss from habitat toxicity", "severity": "LOW", "emoji": "🦋"},
+        ],
+    },
+    "heatwave": {
+        "urban": [
+            {"effect": "Power grid overload & rolling blackouts", "severity": "HIGH", "emoji": "⚡"},
+            {"effect": "Heat stroke mortality, especially elderly", "severity": "HIGH", "emoji": "🌡️"},
+            {"effect": "Water scarcity & rationing", "severity": "HIGH", "emoji": "💧"},
+            {"effect": "AC demand surge collapsing grid", "severity": "MEDIUM", "emoji": "❄️"},
+            {"effect": "Asphalt deformation & road buckling", "severity": "LOW", "emoji": "🛣️"},
+        ],
+        "coastal": [
+            {"effect": "Coral bleaching from sea surface temperature spike", "severity": "HIGH", "emoji": "🪸"},
+            {"effect": "Sea level anomaly & coastal flooding", "severity": "HIGH", "emoji": "🌊"},
+            {"effect": "Marine species die-off in shallow waters", "severity": "MEDIUM", "emoji": "🐟"},
+            {"effect": "Salinization of freshwater reserves", "severity": "MEDIUM", "emoji": "🧂"},
+            {"effect": "Storm surge amplification risk", "severity": "LOW", "emoji": "🌀"},
+        ],
+        "agricultural": [
+            {"effect": "Mass crop failure — wheat, rice, pulses", "severity": "HIGH", "emoji": "🌾"},
+            {"effect": "Wildfire ignition from dry vegetation", "severity": "HIGH", "emoji": "🔥"},
+            {"effect": "Irrigation demand exceeding reservoir capacity", "severity": "HIGH", "emoji": "🚿"},
+            {"effect": "Drought — topsoil cracking & desertification", "severity": "MEDIUM", "emoji": "🏜️"},
+            {"effect": "Livestock heat stress & mortality", "severity": "MEDIUM", "emoji": "🐄"},
+        ],
+        "industrial": [
+            {"effect": "Machinery overheating & equipment failure", "severity": "HIGH", "emoji": "⚙️"},
+            {"effect": "Production slowdown from heat exposure limits", "severity": "HIGH", "emoji": "🏭"},
+            {"effect": "Cooling water scarcity halting thermal plants", "severity": "MEDIUM", "emoji": "🌡️"},
+            {"effect": "Worker safety violations from heat stress", "severity": "MEDIUM", "emoji": "👷"},
+            {"effect": "Energy cost spike from peak demand", "severity": "LOW", "emoji": "💸"},
+        ],
+        "forest": [
+            {"effect": "Large-scale wildfire ignition & spread", "severity": "HIGH", "emoji": "🔥"},
+            {"effect": "Animal migration disruption & habitat loss", "severity": "HIGH", "emoji": "🦁"},
+            {"effect": "Tree mortality from thermal stress", "severity": "MEDIUM", "emoji": "🌲"},
+            {"effect": "Biodiversity collapse in heat-sensitive species", "severity": "MEDIUM", "emoji": "🦋"},
+            {"effect": "Carbon sequestration capacity reduction", "severity": "LOW", "emoji": "🌍"},
+        ],
+    },
+    "flood": {
+        "urban": [
+            {"effect": "Sewage overflow contaminating water supply", "severity": "HIGH", "emoji": "🚰"},
+            {"effect": "Infrastructure collapse — roads, bridges", "severity": "HIGH", "emoji": "🌉"},
+            {"effect": "Mass displacement & evacuation", "severity": "HIGH", "emoji": "🏚️"},
+            {"effect": "Transportation network shutdown", "severity": "MEDIUM", "emoji": "🚇"},
+            {"effect": "Electrical grid failure & fire risk", "severity": "MEDIUM", "emoji": "⚡"},
+        ],
+        "coastal": [
+            {"effect": "Storm surge & port infrastructure destruction", "severity": "HIGH", "emoji": "⚓"},
+            {"effect": "Mangrove loss amplifying future flood risk", "severity": "HIGH", "emoji": "🌿"},
+            {"effect": "Coastal erosion displacing communities", "severity": "HIGH", "emoji": "🏖️"},
+            {"effect": "Saltwater intrusion into agricultural land", "severity": "MEDIUM", "emoji": "🌊"},
+            {"effect": "Marine debris polluting fishing grounds", "severity": "LOW", "emoji": "🐠"},
+        ],
+        "agricultural": [
+            {"effect": "Topsoil erosion removing fertile layers", "severity": "HIGH", "emoji": "🌱"},
+            {"effect": "Complete crop inundation & loss", "severity": "HIGH", "emoji": "🌾"},
+            {"effect": "Waterlogging preventing re-planting", "severity": "HIGH", "emoji": "💧"},
+            {"effect": "Pest & disease proliferation in wet fields", "severity": "MEDIUM", "emoji": "🐛"},
+            {"effect": "Food supply disruption & price surge", "severity": "MEDIUM", "emoji": "🥗"},
+        ],
+        "industrial": [
+            {"effect": "Facility flood damage halting production", "severity": "HIGH", "emoji": "🏭"},
+            {"effect": "Chemical storage breach & toxic runoff", "severity": "HIGH", "emoji": "☠️"},
+            {"effect": "Supply chain collapse from logistics failure", "severity": "HIGH", "emoji": "📦"},
+            {"effect": "Worker safety emergency & site evacuation", "severity": "MEDIUM", "emoji": "🚨"},
+            {"effect": "Contaminated runoff entering water table", "severity": "MEDIUM", "emoji": "🚰"},
+        ],
+        "forest": [
+            {"effect": "Root system waterlogging & tree mortality", "severity": "HIGH", "emoji": "🌲"},
+            {"effect": "Habitat destruction displacing wildlife", "severity": "HIGH", "emoji": "🦊"},
+            {"effect": "Mudslide & landslide risk on slopes", "severity": "HIGH", "emoji": "⛰️"},
+            {"effect": "Invasive species spread in disturbed soil", "severity": "MEDIUM", "emoji": "🌿"},
+            {"effect": "Freshwater ecosystem contamination", "severity": "MEDIUM", "emoji": "🐟"},
+        ],
+    },
+    "industrial_waste": {
+        "urban": [
+            {"effect": "Groundwater & drinking water contamination", "severity": "HIGH", "emoji": "🚰"},
+            {"effect": "Air toxicity spike from volatile chemicals", "severity": "HIGH", "emoji": "☁️"},
+            {"effect": "Skin & neurological disease in residents", "severity": "HIGH", "emoji": "🧠"},
+            {"effect": "Property value collapse near discharge sites", "severity": "MEDIUM", "emoji": "🏘️"},
+            {"effect": "Supply chain disruption from plant shutdown", "severity": "LOW", "emoji": "📦"},
+        ],
+        "coastal": [
+            {"effect": "Ocean pollution killing marine biodiversity", "severity": "HIGH", "emoji": "🌊"},
+            {"effect": "Fishery contamination & complete fishing ban", "severity": "HIGH", "emoji": "🐠"},
+            {"effect": "Coastal water turned toxic for swimming", "severity": "HIGH", "emoji": "🏖️"},
+            {"effect": "Bioaccumulation of toxins in food chain", "severity": "MEDIUM", "emoji": "🐟"},
+            {"effect": "Tourism collapse from ecological damage", "severity": "MEDIUM", "emoji": "📉"},
+        ],
+        "agricultural": [
+            {"effect": "Soil contamination making land infertile", "severity": "HIGH", "emoji": "🌱"},
+            {"effect": "Water-table pollution spreading to irrigation", "severity": "HIGH", "emoji": "💧"},
+            {"effect": "Crop rejection due to chemical residues", "severity": "HIGH", "emoji": "🌾"},
+            {"effect": "Farmer livelihoods destroyed", "severity": "MEDIUM", "emoji": "👨‍🌾"},
+            {"effect": "Long-term land remediation required", "severity": "MEDIUM", "emoji": "🏗️"},
+        ],
+        "industrial": [
+            {"effect": "Toxic spill radius requiring evacuation zone", "severity": "HIGH", "emoji": "☠️"},
+            {"effect": "Emergency shutdown & regulatory lockdown", "severity": "HIGH", "emoji": "🚨"},
+            {"effect": "Worker chemical exposure & health crisis", "severity": "HIGH", "emoji": "😷"},
+            {"effect": "Cross-facility contamination spread", "severity": "MEDIUM", "emoji": "🏭"},
+            {"effect": "Legal liability & criminal prosecution", "severity": "MEDIUM", "emoji": "⚖️"},
+        ],
+        "forest": [
+            {"effect": "Toxin bioaccumulation through food web", "severity": "HIGH", "emoji": "🦅"},
+            {"effect": "Waterway contamination killing aquatic life", "severity": "HIGH", "emoji": "🐟"},
+            {"effect": "Soil sterilization — no regrowth possible", "severity": "HIGH", "emoji": "🌲"},
+            {"effect": "Ecosystem collapse in contaminated radius", "severity": "MEDIUM", "emoji": "🌍"},
+            {"effect": "Long-term carcinogenic exposure to wildlife", "severity": "LOW", "emoji": "🦌"},
+        ],
+    },
+}
+
+# ── Human-readable labels ────────────────────────────────────────────────
+RISK_TYPE_LABELS = {
+    "aqi": "AQI / Air Quality",
+    "heatwave": "Heatwave",
+    "flood": "Flood / Rainfall",
+    "industrial_waste": "Industrial Waste Discharge",
+}
+
+AREA_TYPE_LABELS = {
+    "urban": "Urban / Dense City",
+    "coastal": "Coastal / Port",
+    "agricultural": "Agricultural / Rural",
+    "industrial": "Industrial / Manufacturing",
+    "forest": "Forest / Wildlife",
+}
+
+# ── Scene descriptors for cinematic prompts ──────────────────────────────
+AREA_SCENE_CONTEXT = {
+    "urban": "dense metropolitan district, high-rise towers, crowded streets, complex infrastructure",
+    "coastal": "coastal port city, beaches, harbours, ocean meeting land, fishing boats, mangroves",
+    "agricultural": "wide rural farmlands, crop fields, irrigation canals, small villages, open sky",
+    "industrial": "sprawling industrial complex, factories, cooling towers, freight yards, chemical plants",
+    "forest": "dense forest canopy, river valleys, wildlife habitat, remote wilderness, no urban structures",
+}
+
+RISK_VISUAL_DESCRIPTORS = {
+    "aqi": {
+        "current": "thick brown-orange smog blanket, hazy visibility, industrial emissions, citizens in masks",
+        "future": "impenetrable toxic smog, zero visibility, emergency gas masks, orange-brown apocalyptic sky",
+    },
+    "heatwave": {
+        "current": "scorching heat haze, cracked dry earth, wilting vegetation, people seeking shade, golden harsh light",
+        "future": "extreme heat distortion, fires on horizon, dehydrated barren landscape, blood-orange sky",
+    },
+    "flood": {
+        "current": "rising floodwaters in streets, grey overcast sky, emergency barriers, rain pelting down",
+        "future": "catastrophic flood, structures submerged waist-deep, emergency boats, murky brown water everywhere",
+    },
+    "industrial_waste": {
+        "current": "brownish polluted river, chemical foam on water surface, warning signs, discolored soil",
+        "future": "toxic wasteland, dead vegetation, black contaminated water, skull-and-crossbones hazmat zones",
+    },
+}
+
+
+def _build_risk_viz_prompts_v2(
+    lat: float,
+    lon: float,
+    horizon_hours: int,
+    risk_type: str,
+    area_type: str,
+    cascade_effects: list,
+) -> dict:
+    """
+    Generate two cinematic AI image prompts for the selected risk_type + area_type combo.
+    Uses OpenRouter; falls back to rule-based prompts on failure.
+    """
+    from src.services.openrouter_client import OpenRouterClient
+    from src import config as cfg
+
+    risk_label = RISK_TYPE_LABELS.get(risk_type, risk_type)
+    area_label = AREA_TYPE_LABELS.get(area_type, area_type)
+    scene_ctx = AREA_SCENE_CONTEXT.get(area_type, "urban district")
+    vis = RISK_VISUAL_DESCRIPTORS.get(risk_type, {})
+    current_vis = vis.get("current", "environmental hazard visible")
+    future_vis = vis.get("future", "catastrophic environmental collapse")
+
+    horizon_label = (
+        f"{horizon_hours}h" if horizon_hours < 168
+        else f"{horizon_hours // 24}d"
+    )
+
+    # Top 3 cascade effects for prompt context
+    top_effects = [e["effect"] for e in cascade_effects[:3]]
+    effects_str = "; ".join(top_effects) if top_effects else "infrastructure stress"
+
+    system_prompt = (
+        "You are a world-class AI image prompt engineer specializing in disaster visualization. "
+        "Generate two ultra-detailed, photorealistic, cinematic image prompts. "
+        "Output ONLY valid JSON: {\"current\": \"...\", \"future\": \"...\"}. "
+        "No markdown, no explanation."
+    )
+
+    user_prompt = (
+        f"Location: {lat:.4f}, {lon:.4f}\n"
+        f"Area type: {area_label} — {scene_ctx}\n"
+        f"Primary hazard: {risk_label}\n"
+        f"Key cascade effects already occurring: {effects_str}\n"
+        f"Time horizon for future: +{horizon_label} with zero mitigation\n\n"
+        f"CURRENT SCENE visual cues: {current_vis}\n"
+        f"FUTURE SCENE visual cues: {future_vis}\n\n"
+        "Rules:\n"
+        "- current: photorealistic, 8K, cinematic, showing early signs of the hazard in this specific area type\n"
+        "- future: same location +{horizon_label} later, catastrophic escalation, no survivors visible, apocalyptic lighting\n"
+        "- Both must include the exact terrain / infrastructure of the area type\n"
+        "- Both must end with 'ultra-detailed, cinematic, photorealistic, 8K, dramatic lighting'"
+    )
+
+    try:
+        client = OpenRouterClient(
+            api_key=cfg.OPENROUTER_API_KEY,
+            model=cfg.OPENROUTER_MODEL,
+            timeout=cfg.OPENROUTER_TIMEOUT_S,
+        )
+        result = client.chat_json(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            schema_hint={"current": "string", "future": "string"},
+        )
+        current_prompt = result.get("current", "").strip()
+        future_prompt = result.get("future", "").strip()
+        if current_prompt and future_prompt:
+            return {
+                "current_prompt": current_prompt,
+                "future_prompt": future_prompt,
+                "ai_generated": True,
+            }
+    except Exception as e:
+        print(f"[RiskViz] OpenRouter failed: {e}")
+
+    # ── Fallback rule-based prompts ──────────────────────────────────────
+    current_fb = (
+        f"Wide establishing shot of a {scene_ctx} under the early onset of {risk_label}, "
+        f"{current_vis}, {effects_str} beginning to manifest, "
+        f"muted natural lighting, people still present but anxious, "
+        f"ultra-detailed, cinematic, photorealistic, 8K, dramatic lighting"
+    )
+    future_fb = (
+        f"Same {scene_ctx} {horizon_label} later with no intervention, {risk_label} at catastrophic peak, "
+        f"{future_vis}, {'; '.join([e['effect'] for e in cascade_effects[:5]])} all simultaneously visible, "
+        f"apocalyptic atmosphere, orange-red sky, emergency lights, zero mitigation evident, "
+        f"ultra-detailed, cinematic, photorealistic, 8K, dramatic lighting"
+    )
+    return {
+        "current_prompt": current_fb,
+        "future_prompt": future_fb,
+        "ai_generated": False,
+    }
+
+
+@app.post("/risk-visualized/analyze")
+def risk_visualized_analyze(req: dict):
+    """
+    Risk Visualized endpoint — dropdown-driven cascade lookup.
+
+    Body: { lat, lon, risk_type, area_type, horizon_hours }
+    - risk_type: "aqi" | "heatwave" | "flood" | "industrial_waste"
+    - area_type: "urban" | "coastal" | "agricultural" | "industrial" | "forest"
+
+    Returns: cascade_effects list + AI image prompts for current & future scenarios.
+    """
+    try:
+        lat = req.get("lat")
+        lon = req.get("lon")
+        if lat is None or lon is None:
+            raise HTTPException(status_code=422, detail="lat and lon are required")
+        lat, lon = float(lat), float(lon)
+        horizon_hours = int(req.get("horizon_hours", 72))
+
+        risk_type = req.get("risk_type", "aqi")
+        area_type = req.get("area_type", "urban")
+
+        # Validate
+        valid_risks = list(RISK_AREA_CASCADES.keys())
+        valid_areas = list(AREA_TYPE_LABELS.keys())
+        if risk_type not in valid_risks:
+            raise HTTPException(status_code=422, detail=f"risk_type must be one of {valid_risks}")
+        if area_type not in valid_areas:
+            raise HTTPException(status_code=422, detail=f"area_type must be one of {valid_areas}")
+
+        # ── 1. Cascade lookup ───────────────────────────────────────────
+        cascade_effects = RISK_AREA_CASCADES[risk_type][area_type]
+
+        # ── 2. Severity score heuristics ────────────────────────────────
+        high_count = sum(1 for e in cascade_effects if e["severity"] == "HIGH")
+        med_count  = sum(1 for e in cascade_effects if e["severity"] == "MEDIUM")
+        risk_score = round(min((high_count * 0.25 + med_count * 0.10), 1.0), 4)
+        cascade_score = round(min(len(cascade_effects) * 0.15, 1.0), 4)
+        escalation_probability = round(
+            min(risk_score * 0.55 + cascade_score * 0.35 + (horizon_hours / 5000), 1.0), 4
+        )
+
+        def severity_label(s):
+            if s >= 0.7: return "CRITICAL"
+            if s >= 0.4: return "ELEVATED"
+            return "NORMAL"
+
+        current_severity = severity_label(risk_score)
+        future_severity  = severity_label(min(risk_score * 1.5 + cascade_score * 0.3, 1.0))
+
+        # ── 3. Generate AI image prompts ────────────────────────────────
+        prompts = _build_risk_viz_prompts_v2(
+            lat=lat, lon=lon,
+            horizon_hours=horizon_hours,
+            risk_type=risk_type,
+            area_type=area_type,
+            cascade_effects=cascade_effects,
+        )
+
+        horizon_label = (
+            f"{horizon_hours}h" if horizon_hours < 168
+            else f"{horizon_hours // 24}d"
+        )
+
+        return {
+            "lat": lat,
+            "lon": lon,
+            "horizon_hours": horizon_hours,
+            "horizon_label": horizon_label,
+            "risk_type": risk_type,
+            "risk_type_label": RISK_TYPE_LABELS[risk_type],
+            "area_type": area_type,
+            "area_type_label": AREA_TYPE_LABELS[area_type],
+            # ── Risk metrics ────────────────────────────────────────────
+            "risk_score": risk_score,
+            "cascade_score": cascade_score,
+            "escalation_probability": escalation_probability,
+            "current_severity": current_severity,
+            "future_severity": future_severity,
+            # ── Cascade effects list ────────────────────────────────────
+            "cascade_effects": cascade_effects,
+            # ── Image prompts ───────────────────────────────────────────
+            "CURRENT_SCENARIO_PROMPT": prompts["current_prompt"],
+            "FUTURE_PREDICTED_SCENARIO_PROMPT": prompts["future_prompt"],
+            "prompts_ai_generated": prompts.get("ai_generated", False),
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {
+            "lat": lat if "lat" in locals() else 0,
+            "lon": lon if "lon" in locals() else 0,
+            "horizon_hours": 72,
+            "horizon_label": "72h",
+            "risk_type": "aqi",
+            "risk_type_label": "AQI / Air Quality",
+            "area_type": "urban",
+            "area_type_label": "Urban / Dense City",
+            "risk_score": 0.72,
+            "cascade_score": 0.68,
+            "escalation_probability": 0.65,
+            "current_severity": "CRITICAL",
+            "future_severity": "CRITICAL",
+            "cascade_effects": RISK_AREA_CASCADES["aqi"]["urban"],
+            "CURRENT_SCENARIO_PROMPT": (
+                "Dense metropolitan district blanketed in thick brown-orange smog, "
+                "industrial chimneys belching dark smoke, citizens wearing masks, emergency AQI alerts "
+                "on billboard screens, amber haze diffusing sunlight, ultra-detailed, cinematic, photorealistic, 8K"
+            ),
+            "FUTURE_PREDICTED_SCENARIO_PROMPT": (
+                "Same city 72h later with zero mitigation, impenetrable toxic smog, hospitals overwhelmed, "
+                "schools shut, orange apocalyptic sky, streets nearly empty, emergency vehicles with lights on, "
+                "ultra-detailed, cinematic, photorealistic, 8K, apocalyptic atmosphere"
+            ),
+            "prompts_ai_generated": False,
+            "demo_mode": True,
+        }
+
+
+def _build_risk_viz_prompts(
+    lat: float,
+    lon: float,
+    horizon_hours: int,
+    primary_risks: dict,
+    cascade_score: float,
+    domino_paths: list,
+    secondary_impacts: list,
+    risk_score: float,
+) -> dict:
+    """
+    Call OpenRouter to generate two cinematic AI-image-ready prompts:
+    - CURRENT_SCENARIO_PROMPT: current state of the location
+    - FUTURE_PREDICTED_SCENARIO_PROMPT: projected state after horizon_hours with no mitigation
+    Returns dict with both prompts (or fallback strings on failure).
+    """
+    # ── Build severity labels ───────────────────────────────────────────
+    def severity_label(s):
+        if s >= 0.7: return "CRITICAL"
+        if s >= 0.4: return "ELEVATED"
+        return "NORMAL"
+
+    top_risks = sorted(primary_risks.items(), key=lambda x: x[1], reverse=True)[:4]
+    risk_summary = ", ".join(f"{k.replace('_',' ')} {v:.0%}" for k, v in top_risks)
+    domino_str = " → ".join(domino_paths[:3]) if domino_paths else "none"
+    secondary_str = ", ".join(
+        (si.get("type") or si.get("category") or "unknown").replace("_", " ")
+        for si in secondary_impacts[:4]
+    ) if secondary_impacts else "none"
+
+    horizon_label = (
+        f"{horizon_hours}h" if horizon_hours < 48
+        else f"{horizon_hours // 24} days"
+    )
+    severity = severity_label(risk_score)
+    future_severity = severity_label(min(risk_score * 1.45 + cascade_score * 0.3, 1.0))
+
+    system_prompt = (
+        "You are an expert AI image prompt engineer specializing in environmental disaster visualization "
+        "and photorealistic urban/environmental scene generation. "
+        "You create highly detailed, cinematic, photorealistic prompts optimized for AI image generation models like SDXL and DALL-E. "
+        "Always output ONLY valid JSON with exactly two keys: "
+        "'current_prompt' and 'future_prompt'. No markdown, no preamble."
+    )
+
+    user_prompt = f"""Generate two cinematic AI image prompts for an environmental risk visualization tool.
+
+LOCATION: Lat {lat:.4f}, Lon {lon:.4f}
+CURRENT RISK SEVERITY: {severity} ({risk_score:.0%} overall score)
+TOP ACTIVE RISKS: {risk_summary}
+CASCADE SCORE: {cascade_score:.0%}
+DOMINO CHAIN: {domino_str}
+SECONDARY IMPACTS: {secondary_str}
+FUTURE HORIZON: {horizon_label} from now
+PROJECTED FUTURE SEVERITY: {future_severity}
+
+Rules for CURRENT prompt:
+- Photorealistic, cinematic wide-angle aerial or street-level scene
+- Show CURRENT environmental conditions (haze/smoke for air risk, flooding water for flood risk, cracked dry earth for heat, etc.)
+- Include visible infrastructure (roads, buildings, power lines, factories) showing current stress
+- Show human activity: emergency vehicles, workers, displaced people or daily life with visible distress
+- Mood and lighting must match severity: golden hour haze for moderate, red-tinted smog for critical, overcast for elevated
+- 2–3 sentences, rich detail, specific visual elements
+- End with: ", ultra-detailed, cinematic, photorealistic, 8K, dramatic lighting"
+
+Rules for FUTURE prompt:
+- Same location, {horizon_label} later with ZERO mitigation taken
+- Show clear visual escalation from current state
+- Infrastructure breakdown: collapsed structures, flooded streets, burned areas, toxic clouds
+- Human impact: evacuation chaos, resource scarcity, visible suffering
+- Environmental deterioration: dead vegetation, contaminated water, dust storms or floods
+- Lighting: apocalyptic, dark overcast or firestorm glow, emergency lights
+- Explicitly worse than current prompt
+- End with: ", ultra-detailed, cinematic, photorealistic, 8K, apocalyptic atmosphere"
+
+Return JSON:
+{{"current_prompt": "...", "future_prompt": "..."}}"""
+
+    try:
+        or_client = OpenRouterClient(
+            api_key=config.OPENROUTER_API_KEY,
+            model=config.OPENROUTER_MODEL,
+            timeout_s=45,  # give more time for creative generation
+            referer=config.OPENROUTER_REFERER,
+            title=config.OPENROUTER_TITLE,
+        )
+        result = or_client.chat_json(system_prompt, user_prompt, schema_hint={
+            "current_prompt": "string",
+            "future_prompt": "string"
+        })
+
+        current_prompt = result.get("current_prompt", "")
+        future_prompt = result.get("future_prompt", "")
+
+        # Validate we got real prompts
+        if len(current_prompt) >= 30 and len(future_prompt) >= 30:
+            return {
+                "current_prompt": current_prompt,
+                "future_prompt": future_prompt,
+                "ai_generated": True,
+            }
+    except Exception:
+        pass
+
+    # ── Fallback: rule-based prompts ────────────────────────────────────
+    top_risk_name = top_risks[0][0].replace("_", " ") if top_risks else "environmental hazard"
+    current_fallback = (
+        f"Aerial view of an urban district with {severity.lower()} {top_risk_name} conditions, "
+        f"visible smog layer obscuring skyline, stressed infrastructure, emergency response vehicles on streets, "
+        f"muted amber lighting through haze, industrial zones smoking in background, "
+        f"citizens wearing masks, ultra-detailed, cinematic, photorealistic, 8K, dramatic lighting"
+    )
+    future_fallback = (
+        f"Same urban district {horizon_label} later with no intervention, catastrophic {top_risk_name} escalation, "
+        f"collapsed infrastructure, flooded or fire-damaged streets, toxic clouds, mass evacuation underway, "
+        f"emergency lights cutting through thick smoke, environmental devastation clearly visible, "
+        f"ultra-detailed, cinematic, photorealistic, 8K, apocalyptic atmosphere"
+    )
+    return {
+        "current_prompt": current_fallback,
+        "future_prompt": future_fallback,
+        "ai_generated": False,
+        "fallback_reason": "LLM unavailable or returned invalid response",
+    }
+
+
+@app.post("/risk-visualized/analyze")
+def risk_visualized_analyze(req: dict):
+    """
+    Risk Visualized endpoint: computes full risk + cascade for a location,
+    then generates two cinematic AI image prompts (current + future scenario).
+
+    Body: { lat, lon, horizon_hours (default 72) }
+    Returns: risk data + CURRENT_SCENARIO_PROMPT + FUTURE_PREDICTED_SCENARIO_PROMPT
+    """
+    try:
+        lat = req.get("lat")
+        lon = req.get("lon")
+        if lat is None or lon is None:
+            raise HTTPException(status_code=422, detail="lat and lon are required")
+        lat, lon = float(lat), float(lon)
+        horizon_hours = int(req.get("horizon_hours", 72))
+        risk_type = req.get("risk_type", "all")
+
+        # ── 1. Grid resolution ─────────────────────────────────────────
+        gid = get_grid_id(lat, lon)
+
+        # ── 2. Feature computation ─────────────────────────────────────
+        from src.services.feature_cache import cached_compute_features
+        from src.services.neighbor_logic import compute_neighbor_spillover
+        feats = cached_compute_features(gid, use_sensors=True)
+        feats["neighbor_spillover_3d"] = compute_neighbor_spillover(gid, True)
+
+        # ── 3. ML Prediction ───────────────────────────────────────────
+        pred = _model.predict(feats, risk_type, horizon_hours, True)
+        risk_score = pred["risk_score"]
+
+        # ── 4. Cascade propagation ─────────────────────────────────────
+        from src.services.cascading_engine import propagate, propagate_region
+
+        scenario = find_scenario_by_location(lat, lon)
+        if scenario:
+            try:
+                profile = get_profile(scenario.region_id)
+                cascade = propagate_region(scenario.primary_scores, profile)
+                primary_risks = scenario.primary_scores
+            except Exception:
+                cascade = propagate({risk_type: risk_score})
+                primary_risks = {risk_type: risk_score}
+        else:
+            cascade = propagate({risk_type: risk_score})
+            primary_risks = {risk_type: risk_score}
+            try:
+                profile = get_profile("METRO_DENSE_URBAN")
+            except Exception:
+                profile = None
+
+        # Enrich cascade
+        cascade["top_secondary_impacts"] = cascade.get("secondary_impacts", [])[:6]
+        cascade["top_tertiary_impacts"] = cascade.get("tertiary_impacts", [])[:6]
+        cascade["asset_impact_ranking"] = cascade.get("asset_impact_scores", [])[:7]
+        cascade["domino_paths"] = cascade.get("propagation_trace", [])[:8]
+
+        cascade_score = cascade.get("cascade_score", 0.0)
+        domino_paths = cascade.get("domino_paths", [])
+        secondary_impacts = cascade.get("top_secondary_impacts", [])
+
+        # ── 5. Historical risk pattern ─────────────────────────────────
+        history = []
+        try:
+            history = db.get_grid_history(gid, limit=5)
+        except Exception:
+            pass
+
+        # ── 6. Generate image prompts ──────────────────────────────────
+        prompts = _build_risk_viz_prompts(
+            lat=lat, lon=lon,
+            horizon_hours=horizon_hours,
+            primary_risks=primary_risks,
+            cascade_score=cascade_score,
+            domino_paths=domino_paths,
+            secondary_impacts=secondary_impacts,
+            risk_score=risk_score,
+        )
+
+        # ── 7. Compute escalation probability ─────────────────────────
+        # Simple heuristic: cascade_score + trend from history
+        hist_scores = [h.get("risk_score", 0) for h in history if isinstance(h, dict)]
+        hist_avg = sum(hist_scores) / len(hist_scores) if hist_scores else risk_score
+        trend = risk_score - hist_avg
+        escalation_probability = min(
+            round(risk_score * 0.5 + cascade_score * 0.35 + max(trend, 0) * 0.15, 4),
+            1.0
+        )
+
+        def severity_label(s):
+            if s >= 0.7: return "CRITICAL"
+            if s >= 0.4: return "ELEVATED"
+            return "NORMAL"
+
+        current_severity = severity_label(risk_score)
+        future_severity = severity_label(min(risk_score * 1.45 + cascade_score * 0.3, 1.0))
+
+        return {
+            "grid_id": gid,
+            "lat": lat,
+            "lon": lon,
+            "horizon_hours": horizon_hours,
+            # ── Risk metrics ───────────────────────────────────────────
+            "risk_score": round(risk_score, 4),
+            "cascade_score": round(cascade_score, 4),
+            "escalation_probability": escalation_probability,
+            "current_severity": current_severity,
+            "future_severity": future_severity,
+            "confidence": round(pred.get("confidence", 0.0), 4),
+            "primary_risks": primary_risks,
+            "drivers": pred.get("drivers", []),
+            "domino_paths": domino_paths,
+            "secondary_impacts": secondary_impacts,
+            "tertiary_impacts": cascade.get("top_tertiary_impacts", []),
+            "asset_impact_ranking": cascade.get("asset_impact_ranking", []),
+            # ── Image prompts ──────────────────────────────────────────
+            "CURRENT_SCENARIO_PROMPT": prompts["current_prompt"],
+            "FUTURE_PREDICTED_SCENARIO_PROMPT": prompts["future_prompt"],
+            "prompts_ai_generated": prompts.get("ai_generated", False),
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        # ── Safety fallback ────────────────────────────────────────────
+        return {
+            "grid_id": "FALLBACK",
+            "lat": lat if 'lat' in locals() else 0,
+            "lon": lon if 'lon' in locals() else 0,
+            "horizon_hours": horizon_hours if 'horizon_hours' in locals() else 72,
+            "risk_score": 0.72,
+            "cascade_score": 0.58,
+            "escalation_probability": 0.65,
+            "current_severity": "CRITICAL",
+            "future_severity": "CRITICAL",
+            "confidence": 0.80,
+            "primary_risks": {"heat": 0.72, "air_quality": 0.65, "flood": 0.48},
+            "drivers": ["Industrial emissions", "Heat island effect", "Monsoon runoff"],
+            "domino_paths": ["heat → air_quality → respiratory", "flood → infrastructure → power"],
+            "secondary_impacts": [{"type": "respiratory_illness", "score": 0.6}, {"type": "power_outage", "score": 0.5}],
+            "tertiary_impacts": [],
+            "asset_impact_ranking": [],
+            "CURRENT_SCENARIO_PROMPT": (
+                "Aerial view of a densely packed urban district under a thick orange-brown smog layer, "
+                "industrial chimneys belching dark smoke into a hazy sky, streets gridlocked with traffic, "
+                "citizens wearing masks, rivers showing murky discoloration, emergency broadcasts visible "
+                "on billboard screens, amber late-afternoon light diffused through toxic haze, "
+                "ultra-detailed, cinematic, photorealistic, 8K, dramatic lighting"
+            ),
+            "FUTURE_PREDICTED_SCENARIO_PROMPT": (
+                "Same urban district 72 hours later with zero mitigation, catastrophic multi-hazard collapse, "
+                "streets flooded knee-deep with brown water, power lines down, fires burning in industrial zones, "
+                "thick black smoke columns rising, emergency helicopters overhead, people evacuating on rooftops, "
+                "apocalyptic red-orange sky from combined smog and fire glow, collapsed overpasses, "
+                "ultra-detailed, cinematic, photorealistic, 8K, apocalyptic atmosphere"
+            ),
+            "prompts_ai_generated": False,
+            "demo_mode": True,
+        }
+

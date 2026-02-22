@@ -189,3 +189,11 @@ export const runDemoScenario = (scenarioId, useAi = false) =>
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scenario_id: scenarioId, use_ai: useAi }),
     }).then(handleResponse);
+
+// Risk Visualized — cinematic AI image prompt generation from risk data
+export const analyzeRiskVisualized = (params) =>
+    fetch('/risk-visualized/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+    }).then(handleResponse);
