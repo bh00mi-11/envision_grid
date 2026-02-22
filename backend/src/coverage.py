@@ -3,38 +3,42 @@ ENVISIONGRID — Coverage Gap Analysis
 Identifies grids with low/no data (grey zones).
 """
 from typing import List, Dict
+import pandas as pd
+import os
 from src.db import get_db, get_all_grid_ids
-from src.geo_grid import get_neighbors
+from src.geo_grid import get_neighbors, get_grid_id
 
 
 def get_coverage_report() -> List[Dict]:
     """
-    For each known grid: count violations, complaints, sensors.
-    Flag low-data grids.
+    For ALL grids specified in the Command Center (demo_hardcode):
+    Map hardcoded hotspots to coverage reports and filter out NO_DATA.
     """
-    db = get_db()
-    grids = get_all_grid_ids()
-    # Also include neighbors of known grids to find grey zones
-    all_grids = set(grids)
-    for gid in grids:
-        for n in get_neighbors(gid):
-            all_grids.add(n)
-
+    from src.services.demo_hardcode import get_hardcoded_predictions
+    
+    hotspots = get_hardcoded_predictions()
     report = []
-    for gid in sorted(all_grids):
-        v_count = db.violations.count_documents({"grid_id": gid})
-        c_count = db.complaints.count_documents({"grid_id": gid})
-        s_count = db.sensors.count_documents({"grid_id": gid})
 
+    for hp in hotspots:
+        gid = hp["grid_id"]
+        # Map demo fields to report fields
+        v_count = hp.get("violation_count_7d", 0)
+        c_count = round(v_count * 0.4) # Demo heuristic for complaints
+        s_count = 100 if hp.get("sensor_validated") else 0
+        
         total = v_count + c_count + s_count
-        if total == 0:
-            status = "NO_DATA"
-        elif v_count <= 2 and s_count == 0:
-            status = "LOW_DATA"
-        elif s_count > 0:
+        
+        # Determine status (re-using intelligence from prev implementation)
+        if s_count > 0:
             status = "SENSOR_COVERED"
-        else:
+        elif v_count > 10:
             status = "ADEQUATE"
+        else:
+            status = "LOW_DATA"
+
+        # Explicitly filter out NO_DATA (though hotspots usually have data)
+        if total == 0:
+            continue
 
         report.append({
             "grid_id": gid,
@@ -45,4 +49,5 @@ def get_coverage_report() -> List[Dict]:
             "coverage_status": status,
         })
 
-    return report
+    # Sort by total signals for high-impact visibility
+    return sorted(report, key=lambda x: x["total_signals"], reverse=True)

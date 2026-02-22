@@ -3,6 +3,7 @@ ENVISIONGRID — Demo Scenarios (Hardcoded)
 Deterministic, GPU-free, presentation-ready scenarios for the Cascading Risk Engine.
 Each scenario provides consistent inputs and expected outputs for judge demos.
 """
+import math
 from dataclasses import dataclass, field
 from typing import Dict, List, Any, Optional
 
@@ -17,6 +18,8 @@ class DemoScenario:
     input_story: Dict[str, Any]
     expected_domino_chain: List[str]
     expected_assets: List[str]
+    lat: float = 0.0
+    lon: float = 0.0
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -27,8 +30,8 @@ DEMO_SCENARIOS: List[DemoScenario] = [
 
     # ── 1 ──────────────────────────────────────────────────────────────
     DemoScenario(
-        scenario_id="SOUTH_WILDLIFE_HEATWAVE",
-        title="🦁 South Wildlife Sanctuary — Extreme Heatwave",
+        scenario_id="WILDLIFE_SANCTUARY_HEAT",
+        title="🦁 Bandipur Sanctuary — Wildlife Context",
         region_id="SOUTH_WILDLIFE",
         grid_id="G_12.92_77.59",
         primary_scores={
@@ -37,29 +40,30 @@ DEMO_SCENARIOS: List[DemoScenario] = [
             "flood": 0.05,
             "industrial": 0.10,
             "waste": 0.08,
+            "wildlife_stress": 0.85,
         },
         input_story={
             "complaints_summary": "47 citizen reports of animal distress near Bandipur corridor. 12 water-hole drying complaints in 72h.",
             "violations_summary": "3 forest-fire near-miss incidents. 1 illegal encroachment flagged by drone survey.",
             "sensors_summary": "IoT temp sensors: 44.2°C peak (+6°C above 30-day avg). Humidity at 18% — critical dryness.",
-            "why_this_matters": "Protected wildlife zone with 23 endangered species. Heat cascades into water stress, habitat fragmentation, and tourism revenue loss.",
+            "why_this_matters": "Wildlife Sanctuary: Heat cascades into water stress and habitat fragmentation.",
         },
         expected_domino_chain=[
             "heat → wildlife_stress → habitat_loss",
             "heat → power_stress → air_quality",
             "heat → air_quality → vector_health",
-            "air_quality → crop_stress (spillover to adjacent farmland)",
         ],
         expected_assets=[
             "wildlife", "habitat", "biodiversity", "water_resources",
-            "tourism_assets", "forest_cover", "infrastructure",
         ],
+        lat=12.92,
+        lon=77.59,
     ),
 
     # ── 2 ──────────────────────────────────────────────────────────────
     DemoScenario(
-        scenario_id="METRO_HEAT_POWER_AQI",
-        title="🏙️ Metro Central — Heat-Power-AQI Triple Cascade",
+        scenario_id="METRO_URBAN_COMPLEX",
+        title="🏙️ Mumbai Central — Urban/Buildings Context",
         region_id="METRO_DENSE_URBAN",
         grid_id="G_19.08_72.88",
         primary_scores={
@@ -68,29 +72,31 @@ DEMO_SCENARIOS: List[DemoScenario] = [
             "flood": 0.10,
             "industrial": 0.20,
             "waste": 0.15,
+            "building_stress": 0.75,
         },
         input_story={
             "complaints_summary": "312 heat distress calls to BMC helpline. 89 AQI complaints from Andheri-Goregaon belt.",
             "violations_summary": "6 construction-dust violations. 2 DG-set emission violations during power outage.",
             "sensors_summary": "AQI: 287 (Severe). Grid load: 94% capacity. 3 transformer trip events in 48h.",
-            "why_this_matters": "14 million population density zone. Power failure triggers AC shutdown → indoor heat burden → hospital surge.",
+            "why_this_matters": "Urban Core: High population density and high-rise vulnerability to heat and power failure.",
         },
         expected_domino_chain=[
             "heat → power_stress → transport_disruption",
             "heat → building_stress → indoor_health_burden",
             "heat → air_quality → vector_health",
-            "power_stress → air_quality (backup DG sets)",
         ],
         expected_assets=[
             "buildings", "transport_network", "power_grid",
-            "public_health", "parks", "water_supply",
+            "public_health", "water_supply",
         ],
+        lat=19.08,
+        lon=72.88,
     ),
 
     # ── 3 ──────────────────────────────────────────────────────────────
     DemoScenario(
-        scenario_id="COASTAL_FLOOD_SALINITY",
-        title="🌊 Coastal Zone — Flood-Salinity-Port Disruption",
+        scenario_id="COASTAL_GOA_BELT",
+        title="🌊 Goa/Konkan — Coastal Belt Context",
         region_id="COASTAL",
         grid_id="G_15.42_73.98",
         primary_scores={
@@ -99,29 +105,31 @@ DEMO_SCENARIOS: List[DemoScenario] = [
             "air_quality": 0.12,
             "industrial": 0.25,
             "waste": 0.20,
+            "coastal_ecosystem_risk": 0.88,
         },
         input_story={
             "complaints_summary": "189 waterlogging complaints in coastal wards. 34 fishing community distress reports.",
             "violations_summary": "4 mangrove-clearing violations. 2 illegal sand mining reports near estuary.",
-            "sensors_summary": "Tide gauge: +1.8m above mean. Salinity sensor: 28 ppt (3x normal). Rainfall: 180mm in 24h.",
-            "why_this_matters": "Major port handles 40% of state cargo. Salinity intrusion threatens freshwater aquifers serving 2M people.",
+            "sensors_summary": "Tide gauge: +1.8m above mean. Salinity sensor: 28 ppt. Rainfall: 180mm.",
+            "why_this_matters": "Coastal Belt: Ecosystem fragility and salinity intrusion threats to freshwater.",
         },
         expected_domino_chain=[
             "flood → coastal_ecosystem_risk → biodiversity_toxicity",
             "flood → salinity_intrusion → water_stagnation",
             "flood → port_disruption → transport_disruption",
-            "flood → infrastructure → road_blockage",
         ],
         expected_assets=[
             "port_infrastructure", "marine_ecosystem", "tourism_assets",
-            "residential", "agriculture", "water_resources", "fishing_livelihood",
+            "water_resources", "fishing_livelihood",
         ],
+        lat=15.42,
+        lon=73.98,
     ),
 
     # ── 4 ──────────────────────────────────────────────────────────────
     DemoScenario(
-        scenario_id="AGRI_HEAT_CROP_WATER",
-        title="🌾 Agricultural Belt — Heat-Crop-Water Crisis",
+        scenario_id="AGRICULTURAL_NORTH_BELT",
+        title="🌾 Delhi NCR/Haryana — Agricultural context",
         region_id="AGRICULTURAL",
         grid_id="G_28.61_77.23",
         primary_scores={
@@ -130,23 +138,25 @@ DEMO_SCENARIOS: List[DemoScenario] = [
             "flood": 0.05,
             "industrial": 0.08,
             "waste": 0.06,
+            "crop_stress": 0.82,
         },
         input_story={
             "complaints_summary": "156 farmer distress calls. 67 irrigation failure reports. 23 livestock heat-stress complaints.",
             "violations_summary": "8 bore-well over-extraction violations. 2 pesticide misuse reports.",
-            "sensors_summary": "Soil moisture: 12% (critical). Canal flow: 30% of normal. Ground temp: 52°C surface.",
-            "why_this_matters": "Feeds 8M people. Yield loss of 15% projected if irrigation not restored in 5 days.",
+            "sensors_summary": "Soil moisture: 12% (critical). Canal flow: 30% of normal. Ground temp: 52°C.",
+            "why_this_matters": "Agri Belt: Food security threats and irrigation crisis during extreme heatwaves.",
         },
         expected_domino_chain=[
             "heat → crop_stress → yield_loss",
             "heat → water_demand_spike",
             "air_quality → crop_stress (secondary)",
-            "crop_stress → yield_loss → economic distress",
         ],
         expected_assets=[
             "crops", "water_supply", "livestock", "soil_health",
-            "infrastructure", "rural_livelihood", "food_security",
+            "rural_livelihood", "food_security",
         ],
+        lat=28.61,
+        lon=77.23,
     ),
 
     # ── 5 ──────────────────────────────────────────────────────────────
@@ -178,6 +188,8 @@ DEMO_SCENARIOS: List[DemoScenario] = [
             "road_connectivity", "residential_safety", "forest_cover",
             "tourism", "power_lines", "rescue_routes", "water_supply",
         ],
+        lat=30.32,
+        lon=78.03,
     ),
 
     # ── 6 ──────────────────────────────────────────────────────────────
@@ -209,6 +221,8 @@ DEMO_SCENARIOS: List[DemoScenario] = [
             "worker_health", "local_environment", "factory_assets",
             "supply_chain", "power_grid", "residential_safety", "schools",
         ],
+        lat=22.57,
+        lon=88.36,
     ),
 
     # ── 7 ──────────────────────────────────────────────────────────────
@@ -240,6 +254,8 @@ DEMO_SCENARIOS: List[DemoScenario] = [
             "transport_network", "buildings", "power_grid",
             "public_health", "parks", "emergency_services",
         ],
+        lat=12.97,
+        lon=77.59,
     ),
 
     # ── 8 ──────────────────────────────────────────────────────────────
@@ -271,6 +287,8 @@ DEMO_SCENARIOS: List[DemoScenario] = [
             "public_health", "marine_ecosystem", "residential",
             "tourism_assets", "agriculture", "water_resources",
         ],
+        lat=21.17,
+        lon=72.83,
     ),
 
     # ── 9 ──────────────────────────────────────────────────────────────
@@ -302,6 +320,8 @@ DEMO_SCENARIOS: List[DemoScenario] = [
             "crops", "water_supply", "livestock", "soil_health",
             "infrastructure", "public_health", "rural_livelihood",
         ],
+        lat=26.92,
+        lon=70.90,
     ),
 
     # ── 10 ─────────────────────────────────────────────────────────────
@@ -334,6 +354,8 @@ DEMO_SCENARIOS: List[DemoScenario] = [
             "buildings", "transport_network", "power_grid",
             "public_health", "parks", "water_supply", "emergency_services",
         ],
+        lat=13.08,
+        lon=80.27,
     ),
 ]
 
@@ -375,3 +397,19 @@ def scenario_to_dict(s: DemoScenario) -> Dict[str, Any]:
         "expected_domino_chain": s.expected_domino_chain,
         "expected_assets": s.expected_assets,
     }
+
+def find_scenario_by_location(lat: float, lon: float, radius_km: float = 5.0) -> Optional[DemoScenario]:
+    """Find a demo scenario within a search radius (km) of coordinates."""
+    def haversine(lat1, lon1, lat2, lon2):
+        R = 6371  # earth radius in km
+        dlat = math.radians(lat2 - lat1)
+        dlon = math.radians(lon2 - lon1)
+        a = math.sin(dlat / 2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2)**2
+        c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+        return R * c
+
+    for s in DEMO_SCENARIOS:
+        dist = haversine(lat, lon, s.lat, s.lon)
+        if dist <= radius_km:
+            return s
+    return None

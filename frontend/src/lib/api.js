@@ -109,6 +109,12 @@ export const getHotspots = (limit = 15, useSensors = true) =>
 export const getCoverage = () =>
     fetch('/coverage').then(handleResponse);
 
+export const getGridHistory = (gridId, limit = 10) =>
+    fetch(`/risk/history/${gridId}?limit=${limit}`).then(handleResponse);
+
+export const getGridEvents = (gridId, limit = 20) =>
+    fetch(`/risk/events/${gridId}?limit=${limit}`).then(handleResponse);
+
 // Map Data (deck.gl) — supports optional horizon_hours filter
 export const getMapData = (risk_type, limit = 500, horizon_hours = null) => {
     const p = new URLSearchParams();

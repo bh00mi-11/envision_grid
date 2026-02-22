@@ -228,6 +228,42 @@ def get_all_grid_ids() -> List[str]:
     return db.violations.distinct("grid_id")
 
 
+def get_grid_history(grid_id: str, limit: int = 10) -> List[Dict]:
+    """Fetch chronological risk history for a specific grid."""
+    db = get_db()
+    rows = db.predictions.find({"grid_id": grid_id}).sort("run_timestamp", DESCENDING).limit(limit)
+    result = []
+    for r in rows:
+        d = {
+            "risk_score": r.get("risk_score", 0),
+            "timestamp": r.get("run_timestamp"),
+            "risk_type": r.get("risk_type", "all")
+        }
+        result.append(d)
+    return result
+
+
+def get_grid_events(grid_id: str, limit: int = 20) -> Dict[str, List[Dict]]:
+    """Fetch raw violations and complaints for a grid."""
+    db = get_db()
+    violations = list(db.violations.find({"grid_id": grid_id}).sort("timestamp", DESCENDING).limit(limit))
+    complaints = list(db.complaints.find({"grid_id": grid_id}).sort("timestamp", DESCENDING).limit(limit))
+    
+    def clean(rows):
+        res = []
+        for r in rows:
+            d = {**r}
+            d['id'] = str(d['_id'])
+            d.pop('_id', None)
+            res.append(d)
+        return res
+        
+    return {
+        "violations": clean(violations),
+        "complaints": clean(complaints)
+    }
+
+
 # ── Map / deck.gl ─────────────────────────────────────────────────────
 
 def get_map_data(

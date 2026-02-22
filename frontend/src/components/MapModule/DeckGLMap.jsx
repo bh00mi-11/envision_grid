@@ -1,9 +1,11 @@
 import React, { useMemo, useEffect, useState, useCallback, useRef } from 'react';
 import DeckGL from '@deck.gl/react';
 import { ScatterplotLayer } from '@deck.gl/layers';
+import { HexagonLayer } from '@deck.gl/aggregation-layers';
 import { Map } from 'react-map-gl/maplibre';
 import { useStore } from '@/store/useStore';
 import { getMapData } from '@/lib/api';
+import { Layers, Grid3X3, Circle } from 'lucide-react';
 
 const MAP_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
@@ -22,6 +24,16 @@ const getRiskColor = (score) => {
 
 const getRiskRadius = (score) => Math.max(400, score * 2800);
 
+// Hexagon color range
+const HEXAGON_COLOR_RANGE = [
+    [34, 197, 94, 200],    // green
+    [234, 179, 8, 200],    // yellow
+    [249, 115, 22, 210],   // orange
+    [239, 68, 68, 220],    // red
+    [185, 28, 28, 240],    // dark red
+    [127, 29, 29, 255],    // deep crimson
+];
+
 const INITIAL_VIEW = {
     longitude: 78.9,
     latitude: 22.5,
@@ -35,6 +47,7 @@ export function DeckGLMap({ simulatedPoint = null }) {
     const [mapPoints, setMapPoints] = useState([]);
     const [loading, setLoading] = useState(true);
     const [zoneCount, setZoneCount] = useState(0);
+    const [layerMode, setLayerMode] = useState('scatter'); // 'scatter' | 'hexagon'
     const fetchingRef = useRef(false);
 
     const fetchMapData = useCallback(async (h, force = false) => {
@@ -81,34 +94,81 @@ export function DeckGLMap({ simulatedPoint = null }) {
         const result = [];
 
         if (mapPoints.length > 0) {
-            result.push(new ScatterplotLayer({
-                id: 'risk-scatter',
-                data: mapPoints,
-                pickable: true,
-                getPosition: d => [d.lon, d.lat],
-                getRadius: d => getRiskRadius(d.risk_score),
-                getFillColor: d => getRiskColor(d.risk_score),
-                radiusMinPixels: 6,
-                radiusMaxPixels: 50,
-                opacity: 0.85,
-                updateTriggers: {
-                    getFillColor: mapPoints,
-                    getRadius: mapPoints,
-                },
-                onClick: ({ object }) => {
-                    if (object) {
-                        setActiveZone({
-                            hex: object.grid_id,
-                            risk: object.risk_score,
-                            risk_type: object.risk_type,
-                            confidence: object.confidence,
-                            lat: object.lat,
-                            lon: object.lon,
-                            driver: object.risk_type,
-                        });
-                    }
-                },
-            }));
+            if (layerMode === 'scatter') {
+                result.push(new ScatterplotLayer({
+                    id: 'risk-scatter',
+                    data: mapPoints,
+                    pickable: true,
+                    getPosition: d => [d.lon, d.lat],
+                    getRadius: d => getRiskRadius(d.risk_score),
+                    getFillColor: d => getRiskColor(d.risk_score),
+                    radiusMinPixels: 6,
+                    radiusMaxPixels: 50,
+                    opacity: 0.85,
+                    updateTriggers: {
+                        getFillColor: mapPoints,
+                        getRadius: mapPoints,
+                    },
+                    onClick: ({ object }) => {
+                        if (object) {
+                            setActiveZone({
+                                hex: object.grid_id,
+                                risk: object.risk_score,
+                                risk_type: object.risk_type,
+                                confidence: object.confidence,
+                                lat: object.lat,
+                                lon: object.lon,
+                                driver: object.risk_type,
+                            });
+                        }
+                    },
+                }));
+            } else {
+                // HexagonLayer mode
+                result.push(new HexagonLayer({
+                    id: 'risk-hexagon',
+                    data: mapPoints,
+                    pickable: true,
+                    extruded: true,
+                    radius: 12000,
+                    elevationScale: 200,
+                    elevationRange: [0, 3000],
+                    getPosition: d => [d.lon, d.lat],
+                    getElevationWeight: d => d.risk_score,
+                    getColorWeight: d => d.risk_score,
+                    colorAggregation: 'MEAN',
+                    elevationAggregation: 'MEAN',
+                    colorRange: HEXAGON_COLOR_RANGE,
+                    coverage: 0.88,
+                    upperPercentile: 100,
+                    material: {
+                        ambient: 0.64,
+                        diffuse: 0.6,
+                        shininess: 32,
+                        specularColor: [51, 51, 51],
+                    },
+                    transitions: {
+                        elevationScale: 1000,
+                    },
+                    onClick: ({ object }) => {
+                        if (object && object.points && object.points.length > 0) {
+                            const top = object.points.reduce((a, b) =>
+                                (a.source?.risk_score || 0) > (b.source?.risk_score || 0) ? a : b
+                            );
+                            const src = top.source || {};
+                            setActiveZone({
+                                hex: src.grid_id || 'hex-cluster',
+                                risk: src.risk_score || 0,
+                                risk_type: src.risk_type || 'aggregated',
+                                confidence: src.confidence || 0,
+                                lat: src.lat,
+                                lon: src.lon,
+                                driver: src.risk_type || 'multi',
+                            });
+                        }
+                    },
+                }));
+            }
         }
 
         // Overlay simulated point if provided (from Risk Simulation page)
@@ -129,10 +189,30 @@ export function DeckGLMap({ simulatedPoint = null }) {
         }
 
         return result;
-    }, [mapPoints, setActiveZone, simulatedPoint]);
+    }, [mapPoints, setActiveZone, simulatedPoint, layerMode]);
 
     const getTooltip = useCallback(({ object }) => {
-        if (!object || object.risk_score === undefined) return null;
+        if (!object) return null;
+
+        // Hexagon tooltip
+        if (object.points) {
+            const count = object.points.length;
+            const avgRisk = object.points.reduce((s, p) => s + (p.source?.risk_score || 0), 0) / count;
+            const scoreColor = avgRisk >= 0.7 ? '#ef4444' : avgRisk >= 0.4 ? '#f59e0b' : '#22c55e';
+            return {
+                html: `
+                    <div style="padding: 10px; font-size: 12px; color: white; background: rgba(15,23,42,0.95); border-radius: 8px; min-width: 160px; border: 1px solid rgba(255,255,255,0.1);">
+                        <div style="font-weight: bold; margin-bottom: 4px;">⬡ Hexagon Cluster</div>
+                        <div>Zones: <b>${count}</b></div>
+                        <div>Avg Risk: <b style="color: ${scoreColor}">${(avgRisk * 100).toFixed(0)}%</b></div>
+                        <div style="margin-top:4px; font-size:10px; color: #94a3b8;">Click for top zone details</div>
+                    </div>
+                `
+            };
+        }
+
+        // Scatterplot tooltip
+        if (object.risk_score === undefined) return null;
         const scoreColor = object.risk_score >= 0.7 ? '#ef4444' : object.risk_score >= 0.4 ? '#f59e0b' : '#22c55e';
         return {
             html: `
@@ -147,11 +227,48 @@ export function DeckGLMap({ simulatedPoint = null }) {
         };
     }, []);
 
+    // Adjust view state for hexagon mode (slight pitch for 3D)
+    const viewState = useMemo(() => {
+        if (layerMode === 'hexagon') {
+            return { ...INITIAL_VIEW, pitch: 45, zoom: 5.2 };
+        }
+        return INITIAL_VIEW;
+    }, [layerMode]);
+
     return (
         <div className="relative w-full h-full bg-black/90">
+            {/* Layer Toggle */}
+            <div className="absolute top-4 right-4 z-20 flex bg-card/90 backdrop-blur border border-border rounded-lg overflow-hidden shadow-lg">
+                <button
+                    onClick={() => setLayerMode('scatter')}
+                    className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition-all ${layerMode === 'scatter'
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                        }`}
+                    title="Scatter plot view"
+                >
+                    <Circle className="w-3.5 h-3.5" />
+                    Scatter
+                </button>
+                <button
+                    onClick={() => setLayerMode('hexagon')}
+                    className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition-all ${layerMode === 'hexagon'
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                        }`}
+                    title="3D Hexagon heatmap view"
+                >
+                    <Grid3X3 className="w-3.5 h-3.5" />
+                    Hexagon
+                </button>
+            </div>
+
             {/* Legend */}
             <div className="absolute bottom-6 left-4 z-20 bg-card/90 backdrop-blur border border-border rounded-lg p-3 shadow-lg">
-                <div className="text-xs font-semibold mb-2 text-foreground">Pollution Severity</div>
+                <div className="text-xs font-semibold mb-2 text-foreground flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-primary" />
+                    {layerMode === 'scatter' ? 'Pollution Severity' : 'Risk Density Hexagons'}
+                </div>
                 <div className="space-y-1.5">
                     {[
                         { color: 'bg-red-500', label: 'Critical (≥80%)' },
@@ -167,7 +284,7 @@ export function DeckGLMap({ simulatedPoint = null }) {
                     ))}
                 </div>
                 <div className="mt-2 pt-2 border-t border-border text-xs text-muted-foreground">
-                    {zoneCount} zones · {horizon}
+                    {zoneCount} zones · {horizon} · {layerMode === 'scatter' ? '⬤ dots' : '⬡ hex'}
                 </div>
             </div>
 
@@ -181,7 +298,7 @@ export function DeckGLMap({ simulatedPoint = null }) {
             )}
 
             <DeckGL
-                initialViewState={INITIAL_VIEW}
+                initialViewState={viewState}
                 controller={true}
                 layers={layers}
                 getTooltip={getTooltip}

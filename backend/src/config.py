@@ -70,8 +70,8 @@ VIOLATION_RISK_MAP = {
 }
 
 # ── OpenRouter AI (Regional Impact Reporting) ─────────────────────────
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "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")
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemma-3n-e2b-it:free")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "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")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemma-3-27b-it:free")
 OPENROUTER_TIMEOUT_S = int(os.getenv("OPENROUTER_TIMEOUT_S", "25"))
 OPENROUTER_REFERER = os.getenv("OPENROUTER_REFERER", "https://envisiongrid.com")
 OPENROUTER_TITLE = os.getenv("OPENROUTER_TITLE", "ENVISIONGRID")

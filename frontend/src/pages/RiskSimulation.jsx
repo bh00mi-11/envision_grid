@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
     MapPin, Sliders, Play, RefreshCw, TrendingDown, TrendingUp,
     Activity, AlertCircle, CheckCircle2, Info, BarChart2, Zap, Wind,
     Droplets, Volume2, Trash2, Globe, Radar, Brain, ShieldAlert,
-    Target, Layers, ZapOff
+    Target, Layers, ZapOff, ChevronRight, AlertTriangle, TreePine, Sparkles, Shield
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,6 +20,18 @@ import { Map as MapGL } from 'react-map-gl/maplibre';
 
 const MAP_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
+function getRiskColor(score) {
+    if (score >= 0.7) return '#ef4444';
+    if (score >= 0.4) return '#f59e0b';
+    return '#22c55e';
+}
+
+function getRiskLabel(score) {
+    if (score >= 0.7) return 'CRITICAL';
+    if (score >= 0.4) return 'ELEVATED';
+    return 'NORMAL';
+}
+
 const HORIZONS = [
     { label: '24h', hours: 24 },
     { label: '72h', hours: 72 },
@@ -27,10 +40,14 @@ const HORIZONS = [
 
 const RISK_TYPES = [
     { value: 'all', label: 'All Types', Icon: Activity },
+    { value: 'heat', label: 'Heatwave', Icon: Zap },
+    { value: 'flood', label: 'Urban Flood', Icon: Droplets },
     { value: 'air_quality', label: 'Air Quality', Icon: Wind },
-    { value: 'water', label: 'Water', Icon: Droplets },
-    { value: 'noise', label: 'Noise', Icon: Volume2 },
-    { value: 'waste', label: 'Waste', Icon: Trash2 },
+    { value: 'wildlife_stress', label: 'Wildlife Distress', Icon: TreePine },
+    { value: 'crop_stress', label: 'Crop Stress', Icon: Zap },
+    { value: 'building_stress', label: 'Building Stress', Icon: Layers },
+    { value: 'waste', label: 'Waste Management', Icon: Trash2 },
+    { value: 'industrial', label: 'Industrial Risk', Icon: Radar },
 ];
 
 // Default parameter values
@@ -99,9 +116,10 @@ function RiskGauge({ score, label }) {
 }
 
 export default function RiskSimulation() {
+    const location = useLocation();
     // Location
-    const [lat, setLat] = useState(19.08);
-    const [lon, setLon] = useState(72.88);
+    const [lat, setLat] = useState(location.state?.lat ?? 19.08);
+    const [lon, setLon] = useState(location.state?.lon ?? 72.88);
     const [gridId, setGridId] = useState('');
     const [resolving, setResolving] = useState(false);
 
@@ -153,6 +171,12 @@ export default function RiskSimulation() {
         }
     }, [lat, lon]);
 
+    const handleSelectScenario = useCallback((sLat, sLon) => {
+        setLat(sLat);
+        setLon(sLon);
+        setAutoRunPending(true);
+    }, []);
+
     const runPrediction = useCallback(async () => {
         setRunning(true);
         setError('');
@@ -176,28 +200,10 @@ export default function RiskSimulation() {
                 },
             });
 
-            // 2. Immediate Cascading Analysis (Domain Aware)
-            const cascadeRes = await runRegionCascade({
-                grid_id: simRes.grid_id,
-                region_id: selectedProfile?.id || "METRO_DENSE_URBAN",
-                primary_scores: {
-                    air: params.sensorAqi / 500,
-                    soil: params.violationCount / 50,
-                    industrial: (10 - params.industrialProximity) / 10,
-                    water: (10 - params.waterBodyProximity) / 10,
-                    heat: params.recencyScore / 10,
-                    waste: params.complaintCount / 200
-                },
-                use_ai: useAi
-            });
-
-            setResult({
-                ...simRes,
-                cascade_full: cascadeRes.cascade,
-                ai_report: cascadeRes.ai_report
-            });
-
-            if (!gridId) setGridId(simRes.grid_id);
+            setResult(simRes);
+            if (simRes.profile) {
+                setSelectedProfile(simRes.profile);
+            }
             hasRunOnce.current = true;
             setAutoRunPending(false);
         } catch (e) {
@@ -205,7 +211,15 @@ export default function RiskSimulation() {
         } finally {
             setRunning(false);
         }
-    }, [lat, lon, horizonHours, riskType, params, gridId, selectedProfile, useAi]);
+    }, [lat, lon, horizonHours, riskType, params]);
+
+    // Handle auto-run from navigation state
+    useEffect(() => {
+        if (location.state?.autoRun) {
+            hasRunOnce.current = true;
+            runPrediction();
+        }
+    }, [location.state, runPrediction]);
 
     // Auto-run with debounce whenever parameters, horizon, or risk type change
     useEffect(() => {
@@ -463,32 +477,41 @@ export default function RiskSimulation() {
                     />
                 </div>
 
-                {/* Region Profile Selection */}
-                <div className="p-5 border-b border-border space-y-4 bg-primary/[0.03]">
-                    <div className="flex items-center gap-2 text-xs font-black uppercase text-primary tracking-[0.2em]">
-                        <Globe className="w-3.5 h-3.5" />
-                        Regional Context
+                {/* India Scenario Selection */}
+                <div className="p-5 border-b border-border bg-primary/[0.03] space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-black uppercase text-primary tracking-[0.1em]">
+                        <Layers className="w-3.5 h-3.5" />
+                        Select Regional Grid
                     </div>
-                    <div className="grid grid-cols-1 gap-2">
-                        {profiles.map(p => (
-                            <button
-                                key={p.id}
-                                onClick={() => setSelectedProfile(p)}
-                                className={cn(
-                                    "text-left px-3 py-2 rounded-lg text-xs transition-all border duration-300",
-                                    selectedProfile?.id === p.id
-                                        ? "bg-primary text-primary-foreground border-primary shadow-md shadow-primary/20 scale-[1.02] font-bold"
-                                        : "bg-muted/30 border-transparent hover:border-border/50 text-muted-foreground hover:bg-muted/50"
-                                )}
-                            >
-                                <div className="flex items-center justify-between">
-                                    {p.name}
-                                    {selectedProfile?.id === p.id && <CheckCircle2 className="w-3 h-3" />}
-                                </div>
-                            </button>
-                        ))}
+                    <div className="grid grid-cols-2 gap-2">
+                        {[
+                            { name: 'Wildlife', lat: 12.92, lon: 77.59, icon: TreePine },
+                            { name: 'Urban', lat: 19.08, lon: 72.88, icon: Globe },
+                            { name: 'Agri', lat: 28.61, lon: 77.23, icon: Zap },
+                            { name: 'Coastal', lat: 15.42, lon: 73.98, icon: Droplets }
+                        ].map(guide => {
+                            const isSelected = Math.abs(lat - guide.lat) < 0.01 && Math.abs(lon - guide.lon) < 0.01;
+                            return (
+                                <button
+                                    key={guide.name}
+                                    onClick={() => handleSelectScenario(guide.lat, guide.lon)}
+                                    className={cn(
+                                        "flex flex-col items-center justify-center gap-1 p-2 rounded-lg border transition-all duration-300",
+                                        isSelected
+                                            ? "bg-primary border-primary text-primary-foreground shadow-md scale-[1.02]"
+                                            : "bg-background border-border hover:border-primary/50 text-foreground"
+                                    )}
+                                >
+                                    <guide.icon className={cn("w-4 h-4", isSelected ? "text-primary-foreground" : "text-primary")} />
+                                    <span className="text-[10px] font-black uppercase tracking-tighter">{guide.name}</span>
+                                </button>
+                            );
+                        })}
                     </div>
+                </div>
 
+                {/* AI Enablement */}
+                <div className="p-5 border-b border-border space-y-4">
                     <div className="pt-2">
                         <div className="flex items-center justify-between p-3 rounded-xl bg-card border border-border/50 shadow-sm transition-all hover:border-primary/30 group">
                             <div className="flex flex-col">
@@ -580,8 +603,8 @@ export default function RiskSimulation() {
 
                 {/* Results Panel */}
                 {result && (
-                    <div className="flex-none border-t border-border bg-card/95 backdrop-blur-xl p-8 overflow-y-auto max-h-[70%] animate-in slide-in-from-bottom-10 duration-700 custom-scrollbar shadow-[0_-20px_50px_-12px_rgba(0,0,0,0.3)] z-30">
-                        <div className="max-w-6xl mx-auto space-y-8">
+                    <div className="flex-none border-t border-border bg-card/95 backdrop-blur-xl p-8 overflow-y-auto max-h-[80%] animate-in slide-in-from-bottom-10 duration-700 custom-scrollbar shadow-[0_-20px_50px_-12px_rgba(0,0,0,0.3)] z-30">
+                        <div className="max-w-6xl mx-auto space-y-6">
                             {/* Header Section */}
                             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-border/50 pb-6">
                                 <div className="space-y-1">
@@ -590,9 +613,11 @@ export default function RiskSimulation() {
                                             <Zap className="w-6 h-6 text-primary animate-pulse" />
                                         </div>
                                         <div>
-                                            <h2 className="font-black text-2xl tracking-tight text-foreground uppercase">Systemic Triage Analysis</h2>
+                                            <h2 className="font-black text-2xl tracking-tight text-foreground uppercase">
+                                                {result.scenario ? result.scenario.title : "Systemic Triage Analysis"}
+                                            </h2>
                                             <p className="text-xs font-bold text-muted-foreground tracking-widest uppercase opacity-60">
-                                                Temporal Scope: {horizon} · Grid Identity: {result.grid_id?.slice(0, 16).toUpperCase()}
+                                                {result.scenario ? "Scenario Detected" : "General Analysis"} · Scope: {horizon} · Grid: {(result.grid_id || '').slice(0, 16).toUpperCase()}
                                             </p>
                                         </div>
                                     </div>
@@ -605,126 +630,320 @@ export default function RiskSimulation() {
                                 </button>
                             </div>
 
-                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                                {/* Left Side: Primary Gauges & AI Brief (7 cols) */}
-                                <div className="lg:col-span-7 space-y-8">
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                        <div className="bg-muted/20 rounded-2xl p-6 border border-border/50 shadow-inner group hover:border-primary/20 transition-all">
-                                            <RiskGauge score={result.original_risk_score} label="Baseline Risk Index" />
-                                            <div className="mt-4 pt-4 border-t border-border/30 flex justify-between items-center">
-                                                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Propagated Cascade</span>
-                                                <span className="text-sm font-black italic">{(result.original_cascade_score * 100).toFixed(1)}%</span>
-                                            </div>
-                                        </div>
-
-                                        <div className="bg-primary/[0.04] rounded-2xl p-6 border border-primary/20 shadow-xl shadow-primary/[0.02] relative group overflow-hidden">
-                                            <div className="absolute top-0 right-0 p-3">
-                                                <DeltaBadge delta={result.delta} />
-                                            </div>
-                                            <RiskGauge score={result.simulated_risk_score} label="Simulated Deviation" />
-                                            <div className="mt-4 pt-4 border-t border-primary/10 flex justify-between items-center text-primary">
-                                                <span className="text-[10px] font-black uppercase tracking-widest">Total Systemic Stress</span>
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-sm font-black italic">{(result.simulated_cascade_score * 100).toFixed(1)}%</span>
-                                                    <DeltaBadge delta={result.cascade_delta} />
-                                                </div>
-                                            </div>
-                                        </div>
+                            {/* Primary Risk Gauges */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                <div className="bg-muted/20 rounded-2xl p-6 border border-border/50 shadow-inner group hover:border-primary/20 transition-all">
+                                    <RiskGauge score={result.original_risk_score} label="Baseline Risk Index" />
+                                    <div className="mt-4 pt-4 border-t border-border/30 flex justify-between items-center">
+                                        <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Propagated Cascade</span>
+                                        <span className="text-sm font-black italic">{(result.original_cascade_score * 100).toFixed(1)}%</span>
                                     </div>
-
-                                    {/* AI Briefing - Premium Card */}
-                                    {result.ai_report?.ai_enabled && (
-                                        <div className="relative rounded-3xl overflow-hidden border border-border bg-gradient-to-br from-card to-muted/30 shadow-2xl">
-                                            <div className="absolute top-0 left-0 w-1.5 h-full bg-primary" />
-                                            <div className="p-8 space-y-6">
-                                                <div className="flex items-center justify-between">
-                                                    <div className="flex items-center gap-2 text-primary">
-                                                        <Brain className="w-5 h-5" />
-                                                        <span className="text-xs font-black uppercase tracking-[0.3em]">AI Synthesis Engine</span>
-                                                    </div>
-                                                    <div className="bg-primary/10 text-primary text-[9px] font-black px-2 py-1 rounded-full border border-primary/20 uppercase">Real-Time</div>
-                                                </div>
-
-                                                <h3 className="text-xl font-bold leading-snug tracking-tight text-foreground/90 italic">
-                                                    "{result.ai_report.region_summary}"
-                                                </h3>
-
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                                    <div className="p-4 rounded-2xl bg-primary/[0.03] border border-primary/10 space-y-1.5 hover:scale-[1.02] transition-transform">
-                                                        <div className="flex items-center gap-2 text-primary/70">
-                                                            <Radar className="w-4 h-4" />
-                                                            <span className="text-[10px] font-black uppercase tracking-widest">Affected Zone</span>
-                                                        </div>
-                                                        <p className="text-sm font-black text-foreground">{result.ai_report.affected_area}</p>
-                                                    </div>
-                                                    <div className="p-4 rounded-2xl bg-primary/[0.03] border border-primary/10 space-y-1.5 hover:scale-[1.02] transition-transform">
-                                                        <div className="flex items-center gap-2 text-primary/70">
-                                                            <ShieldAlert className="w-4 h-4" />
-                                                            <span className="text-[10px] font-black uppercase tracking-widest">Priority Triage</span>
-                                                        </div>
-                                                        <p className="text-sm font-black text-foreground">{result.ai_report.vulnerable_demographics}</p>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
                                 </div>
 
-                                {/* Right Side: Asset Impacts & Propagation (5 cols) */}
-                                <div className="lg:col-span-12 xl:col-span-5 space-y-8">
-                                    {/* Risk Drivers Section */}
-                                    <div className="space-y-4">
-                                        <div className="flex items-center gap-2">
-                                            <Target className="w-4 h-4 text-primary" />
-                                            <span className="text-[11px] font-black uppercase text-muted-foreground tracking-[0.2em]">Catalytic Drivers</span>
-                                        </div>
-                                        <div className="flex flex-wrap gap-2">
-                                            {(result.simulated_drivers || []).slice(0, 8).map((d, i) => (
-                                                <div key={i} className="px-3 py-1.5 rounded-xl bg-card border border-border shadow-sm text-[10px] font-bold flex items-center gap-2 transition-all hover:border-primary/30 hover:shadow-primary/5">
-                                                    <div className="w-1 h-1 rounded-full bg-primary" />
-                                                    {d}
-                                                </div>
-                                            ))}
-                                        </div>
+                                <div className="bg-primary/[0.04] rounded-2xl p-6 border border-primary/20 shadow-xl shadow-primary/[0.02] relative group overflow-hidden">
+                                    <div className="absolute top-0 right-0 p-3">
+                                        <DeltaBadge delta={result.delta} />
                                     </div>
-
-                                    {/* Asset Impacts Section */}
-                                    <div className="space-y-4">
+                                    <RiskGauge score={result.simulated_risk_score} label="Simulated Deviation" />
+                                    <div className="mt-4 pt-4 border-t border-primary/10 flex justify-between items-center text-primary">
+                                        <span className="text-[10px] font-black uppercase tracking-widest">Total Systemic Stress</span>
                                         <div className="flex items-center gap-2">
-                                            <Layers className="w-4 h-4 text-primary" />
-                                            <span className="text-[11px] font-black uppercase text-muted-foreground tracking-[0.2em]">Vertical Cascades</span>
-                                        </div>
-                                        <div className="grid grid-cols-1 gap-3">
-                                            {(result.cascade_full?.asset_impact_scores || []).map((asset, i) => (
-                                                <div key={i} className="flex items-center justify-between p-4 rounded-2xl border border-border bg-card/50 hover:bg-card hover:border-primary/20 transition-all duration-300 group">
-                                                    <div className="flex flex-col">
-                                                        <span className="text-sm font-black capitalize text-foreground/80 group-hover:text-primary transition-colors">
-                                                            {asset.asset.replace('_', ' ')}
-                                                        </span>
-                                                        <span className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">
-                                                            Vector: {asset.reason.split('(')[0]}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex items-center gap-4">
-                                                        <div className="h-1.5 w-24 bg-muted rounded-full overflow-hidden hidden sm:block">
-                                                            <div
-                                                                className={cn("h-full rounded-full transition-all duration-1000", asset.impact > 0.7 ? "bg-destructive" : "bg-primary")}
-                                                                style={{ width: `${asset.impact * 100}%` }}
-                                                            />
-                                                        </div>
-                                                        <span className={cn(
-                                                            "text-xl font-black tabular-nums w-12 text-right",
-                                                            asset.impact > 0.7 ? "text-destructive" : "text-primary"
-                                                        )}>
-                                                            {Math.round(asset.impact * 100)}%
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            ))}
+                                            <span className="text-sm font-black italic">{(result.simulated_cascade_score * 100).toFixed(1)}%</span>
+                                            <DeltaBadge delta={result.cascade_delta} />
                                         </div>
                                     </div>
                                 </div>
                             </div>
+
+                            {/* Primary Risk Scores Bar Chart */}
+                            {result.cascade_full?.primary_risks && Object.keys(result.cascade_full.primary_risks).length > 0 && (
+                                <div className="bg-card border border-border rounded-xl p-5">
+                                    <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
+                                        <Target className="w-5 h-5 text-yellow-400" />
+                                        Primary Risk Scores
+                                    </h2>
+                                    <div className="space-y-3">
+                                        {Object.entries(result.cascade_full.primary_risks)
+                                            .sort(([, a], [, b]) => b - a)
+                                            .map(([key, val]) => (
+                                                <div key={key} className="flex items-center gap-3">
+                                                    <span className="text-sm font-medium w-28 capitalize">
+                                                        {key.replace(/_/g, ' ')}
+                                                    </span>
+                                                    <div className="flex-1 h-6 bg-muted/50 rounded-full overflow-hidden relative">
+                                                        <div
+                                                            className="h-full rounded-full transition-all duration-700 ease-out"
+                                                            style={{
+                                                                width: `${val * 100}%`,
+                                                                backgroundColor: getRiskColor(val),
+                                                            }}
+                                                        />
+                                                        <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-sm">
+                                                            {(val * 100).toFixed(0)}%
+                                                        </span>
+                                                    </div>
+                                                    <span
+                                                        className="text-xs font-bold px-2 py-0.5 rounded-full"
+                                                        style={{
+                                                            backgroundColor: getRiskColor(val) + '20',
+                                                            color: getRiskColor(val),
+                                                        }}
+                                                    >
+                                                        {getRiskLabel(val)}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                                {/* Domino Cascade Paths */}
+                                <div className="bg-card border border-border rounded-xl p-5">
+                                    <h2 className="text-lg font-bold mb-3 flex items-center gap-2">
+                                        <Zap className="w-5 h-5 text-orange-400" />
+                                        Domino Cascade Paths
+                                        <span className="text-xs font-normal text-muted-foreground ml-1">
+                                            (computed by engine)
+                                        </span>
+                                    </h2>
+                                    <div className="space-y-2">
+                                        {(result.cascade_full?.domino_paths || []).map((path, i) => (
+                                            <div key={i} className="flex items-start gap-2 bg-muted/20 rounded-lg px-3 py-2">
+                                                <ChevronRight className="w-4 h-4 text-orange-400 mt-0.5 shrink-0" />
+                                                <span className="text-sm font-mono">
+                                                    {path.split('→').map((node, j, arr) => (
+                                                        <React.Fragment key={j}>
+                                                            <span className={j === 0 ? 'text-red-400 font-semibold' : j === arr.length - 1 ? 'text-yellow-400 font-semibold' : ''}>
+                                                                {node.trim()}
+                                                            </span>
+                                                            {j < arr.length - 1 && <span className="text-muted-foreground mx-1">→</span>}
+                                                        </React.Fragment>
+                                                    ))}
+                                                </span>
+                                            </div>
+                                        ))}
+                                        {(!result.cascade_full?.domino_paths || result.cascade_full.domino_paths.length === 0) && (
+                                            <p className="text-sm text-muted-foreground italic">No domino paths generated for this configuration.</p>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Top Secondary Impacts */}
+                                <div className="bg-card border border-border rounded-xl p-5">
+                                    <h2 className="text-lg font-bold mb-3 flex items-center gap-2">
+                                        <AlertTriangle className="w-5 h-5 text-red-400" />
+                                        Top Secondary Impacts
+                                    </h2>
+                                    <div className="space-y-2">
+                                        {(result.cascade_full?.top_secondary_impacts || result.cascade_full?.secondary_impacts || []).map((imp, i) => (
+                                            <div key={i} className="flex items-center justify-between bg-muted/20 rounded-lg px-3 py-2">
+                                                <div>
+                                                    <span className="text-sm font-medium capitalize">
+                                                        {(imp.type || imp.category || '').replace(/_/g, ' ')}
+                                                    </span>
+                                                    {imp.source && (
+                                                        <span className="text-xs text-muted-foreground ml-2">
+                                                            from {imp.source}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <span
+                                                    className="text-xs font-bold px-2 py-0.5 rounded-full"
+                                                    style={{
+                                                        backgroundColor: getRiskColor(imp.score || imp.impact || 0) + '20',
+                                                        color: getRiskColor(imp.score || imp.impact || 0),
+                                                    }}
+                                                >
+                                                    {((imp.score || imp.impact || 0) * 100).toFixed(1)}%
+                                                </span>
+                                            </div>
+                                        ))}
+                                        {(!result.cascade_full?.top_secondary_impacts && !result.cascade_full?.secondary_impacts) && (
+                                            <p className="text-sm text-muted-foreground italic">No secondary impacts detected.</p>
+                                        )}
+                                    </div>
+
+                                    {/* Tertiary Impacts */}
+                                    {(result.cascade_full?.top_tertiary_impacts || []).length > 0 && (
+                                        <div className="mt-4 pt-3 border-t border-border">
+                                            <div className="text-xs font-semibold text-muted-foreground uppercase mb-2">
+                                                Tertiary Impacts (2nd+ hop)
+                                            </div>
+                                            {(result.cascade_full.top_tertiary_impacts).map((imp, i) => (
+                                                <div key={i} className="flex items-center justify-between text-xs py-1">
+                                                    <span className="capitalize">{(imp.type || '').replace(/_/g, ' ')}</span>
+                                                    <span style={{ color: getRiskColor(imp.score || 0) }}>
+                                                        {((imp.score || 0) * 100).toFixed(1)}%
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Asset Impact Ranking */}
+                            <div className="bg-card border border-border rounded-xl p-5">
+                                <h2 className="text-lg font-bold mb-3 flex items-center gap-2">
+                                    <TreePine className="w-5 h-5 text-green-400" />
+                                    Asset Impact Ranking
+                                    {selectedProfile && (
+                                        <span className="text-xs bg-muted px-2 py-0.5 rounded-full text-muted-foreground ml-2">
+                                            Region: {selectedProfile.name}
+                                        </span>
+                                    )}
+                                </h2>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                    {(result.cascade_full?.asset_impact_ranking || result.cascade_full?.asset_impact_scores || []).map((asset, i) => (
+                                        <div
+                                            key={i}
+                                            className="bg-muted/20 rounded-lg p-3 border-l-4"
+                                            style={{ borderLeftColor: getRiskColor(asset.impact) }}
+                                        >
+                                            <div className="flex items-center justify-between mb-1">
+                                                <span className="text-sm font-semibold capitalize">
+                                                    #{i + 1} {(asset.asset || '').replace(/_/g, ' ')}
+                                                </span>
+                                                <span
+                                                    className="text-xs font-bold"
+                                                    style={{ color: getRiskColor(asset.impact) }}
+                                                >
+                                                    {(asset.impact * 100).toFixed(0)}%
+                                                </span>
+                                            </div>
+                                            {asset.reason && <div className="text-xs text-muted-foreground">{asset.reason}</div>}
+                                        </div>
+                                    ))}
+                                    {(!result.cascade_full?.asset_impact_ranking && !result.cascade_full?.asset_impact_scores) && (
+                                        <p className="text-sm text-muted-foreground italic col-span-full">No asset impact data available.</p>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Cascade Score Badge */}
+                            {result.cascade_full?.cascade_score != null && (
+                                <div className="flex items-center justify-center gap-4">
+                                    <div
+                                        className="inline-flex items-center gap-3 px-6 py-3 rounded-xl border"
+                                        style={{
+                                            borderColor: getRiskColor(result.cascade_full.cascade_score),
+                                            backgroundColor: getRiskColor(result.cascade_full.cascade_score) + '10',
+                                        }}
+                                    >
+                                        <span className="text-sm text-muted-foreground">Aggregate Cascade Score:</span>
+                                        <span
+                                            className="text-2xl font-bold"
+                                            style={{ color: getRiskColor(result.cascade_full.cascade_score) }}
+                                        >
+                                            {(result.cascade_full.cascade_score * 100).toFixed(1)}%
+                                        </span>
+                                        <span
+                                            className="text-xs font-bold px-2 py-0.5 rounded-full"
+                                            style={{
+                                                backgroundColor: getRiskColor(result.cascade_full.cascade_score) + '20',
+                                                color: getRiskColor(result.cascade_full.cascade_score),
+                                            }}
+                                        >
+                                            {getRiskLabel(result.cascade_full.cascade_score)}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Risk Drivers */}
+                            <div className="space-y-4">
+                                <div className="flex items-center gap-2">
+                                    <Target className="w-4 h-4 text-primary" />
+                                    <span className="text-[11px] font-black uppercase text-muted-foreground tracking-[0.2em]">Catalytic Drivers</span>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    {(result.simulated_drivers || []).slice(0, 8).map((d, i) => (
+                                        <div key={i} className="px-3 py-1.5 rounded-xl bg-card border border-border shadow-sm text-[10px] font-bold flex items-center gap-2 transition-all hover:border-primary/30 hover:shadow-primary/5">
+                                            <div className="w-1 h-1 rounded-full bg-primary" />
+                                            {d}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* AI Intelligence Brief */}
+                            {result.ai_report && result.ai_report.ai_enabled !== false && (
+                                <div className="bg-gradient-to-br from-purple-500/5 to-pink-500/5 border border-purple-500/20 rounded-xl p-5">
+                                    <h2 className="text-lg font-bold mb-3 flex items-center gap-2">
+                                        <Sparkles className="w-5 h-5 text-purple-400" />
+                                        AI Intelligence Brief
+                                        <span className="text-xs bg-purple-500/20 text-purple-400 px-2 py-0.5 rounded-full">
+                                            AI Generated
+                                        </span>
+                                    </h2>
+                                    {result.ai_report.region_summary && (
+                                        <p className="text-sm leading-relaxed mb-4">{result.ai_report.region_summary}</p>
+                                    )}
+                                    {result.ai_report.top_consequences && (
+                                        <div className="mb-4">
+                                            <div className="text-xs font-semibold text-purple-400 uppercase mb-2">Top Consequences</div>
+                                            {result.ai_report.top_consequences.map((c, i) => (
+                                                <div key={i} className="text-sm py-1 flex items-start gap-2">
+                                                    <span className="text-purple-400">●</span> {c}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {result.ai_report.recommended_actions && (
+                                        <div className="mb-4">
+                                            <div className="text-xs font-semibold text-purple-400 uppercase mb-2">Recommended Actions</div>
+                                            {result.ai_report.recommended_actions.map((a, i) => (
+                                                <div key={i} className="text-sm py-1 flex items-start gap-2">
+                                                    <span className="text-green-400">✓</span> {a}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {result.ai_report.assets_at_risk && (
+                                        <div className="mb-3">
+                                            <div className="text-xs font-semibold text-purple-400 uppercase mb-2">Assets at Risk</div>
+                                            {(Array.isArray(result.ai_report.assets_at_risk) ? result.ai_report.assets_at_risk : []).map((a, i) => (
+                                                <div key={i} className="text-sm py-1">
+                                                    {typeof a === 'string' ? a : `${a.asset}: ${a.why || a.severity || ''}`}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {result.ai_report.affected_area && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
+                                            <div className="p-4 rounded-2xl bg-purple-500/[0.05] border border-purple-500/10 space-y-1.5">
+                                                <div className="flex items-center gap-2 text-purple-400/70">
+                                                    <Radar className="w-4 h-4" />
+                                                    <span className="text-[10px] font-black uppercase tracking-widest">Affected Zone</span>
+                                                </div>
+                                                <p className="text-sm font-black text-foreground">{result.ai_report.affected_area}</p>
+                                            </div>
+                                            {result.ai_report.vulnerable_demographics && (
+                                                <div className="p-4 rounded-2xl bg-purple-500/[0.05] border border-purple-500/10 space-y-1.5">
+                                                    <div className="flex items-center gap-2 text-purple-400/70">
+                                                        <ShieldAlert className="w-4 h-4" />
+                                                        <span className="text-[10px] font-black uppercase tracking-widest">Priority Triage</span>
+                                                    </div>
+                                                    <p className="text-sm font-black text-foreground">{result.ai_report.vulnerable_demographics}</p>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                    {result.ai_report.confidence_notes && (
+                                        <div className="text-xs text-muted-foreground italic mt-2 pt-2 border-t border-border">
+                                            {result.ai_report.confidence_notes}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* AI Not Available Message */}
+                            {result.ai_report && result.ai_report.ai_enabled === false && useAi && (
+                                <div className="bg-muted/30 border border-border rounded-xl p-4 text-sm text-muted-foreground">
+                                    🤖 AI narrative not available: {result.ai_report.reason || 'No OpenRouter key configured'}
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}

@@ -42,6 +42,7 @@ from src.services.demo_hardcode import (
     get_hardcoded_cascade, get_hardcoded_ai_report, 
     get_hardcoded_predictions, METRO_CASCADE, METRO_AI_REPORT
 )
+from src.demo.demo_scenarios import find_scenario_by_location, scenario_to_dict
 from src import config
 
 app = FastAPI(
@@ -191,6 +192,18 @@ def get_predictions(
     return db.get_predictions(risk_type, horizon, limit)
 
 
+@app.get("/risk/history/{grid_id}")
+def get_risk_history(grid_id: str, limit: int = 10):
+    """Return historical risk trends for a grid."""
+    return db.get_grid_history(grid_id, limit)
+
+
+@app.get("/risk/events/{grid_id}")
+def get_grid_events(grid_id: str, limit: int = 20):
+    """Return raw violations and complaints for a grid."""
+    return db.get_grid_events(grid_id, limit)
+
+
 @app.post("/predict/single")
 def predict_single(req: dict):
     try:
@@ -207,6 +220,7 @@ def predict_single(req: dict):
         horizon_hours = int(req.get("horizon_hours", 72))
         risk_type = req.get("risk_type", "all")
         use_sensors = req.get("use_sensors", True)
+        use_ai = req.get("use_ai", True)
         overrides = req.get("overrides", {})
 
         # ── Original prediction ────────────────────────────────────────────
@@ -230,15 +244,82 @@ def predict_single(req: dict):
                 pass
 
         sim_pred = _model.predict(sim_feats, risk_type, horizon_hours, use_sensors)
-
         delta = round(sim_pred["risk_score"] - original_pred["risk_score"], 4)
 
+        # ── Scenario Detection ───────────────────────────────────────────
+        scenario = find_scenario_by_location(lat, lon)
+        scene_data = None
+        profile_data = None
+        
         # ── Run cascade for both ────────────────────────────────────────────
-        from src.services.cascading_engine import propagate
-        orig_primary = {risk_type: original_pred["risk_score"]} if risk_type != "all" else {"all": original_pred["risk_score"]}
-        sim_primary  = {risk_type: sim_pred["risk_score"]}      if risk_type != "all" else {"all": sim_pred["risk_score"]}
-        orig_cascade = propagate(orig_primary)
-        sim_cascade  = propagate(sim_primary)
+        from src.services.cascading_engine import propagate, propagate_region
+        
+        if scenario:
+            scene_data = scenario_to_dict(scenario)
+            try:
+                profile = get_profile(scenario.region_id)
+                profile_data = {
+                    "id": profile.region_id,
+                    "name": profile.name,
+                    "tags": profile.tags
+                }
+                # For demo scenarios, we use the scenario's primary scores as the source of truth
+                orig_cascade = propagate_region(scenario.primary_scores, profile)
+                # But we mix in the simulated scores for the "simulated" view
+                sim_primary = {**scenario.primary_scores}
+                if risk_type != "all":
+                    sim_primary[risk_type] = sim_pred["risk_score"]
+                else:
+                    # Update the most significant primary risk in this context
+                    # Higher of existing or simulated
+                    top_key = max(sim_primary, key=sim_primary.get) if sim_primary else "heat"
+                    sim_primary[top_key] = max(sim_primary.get(top_key, 0), sim_pred["risk_score"])
+                sim_cascade = propagate_region(sim_primary, profile)
+            except:
+                orig_cascade = propagate({risk_type: original_pred["risk_score"]})
+                sim_cascade = propagate({risk_type: sim_pred["risk_score"]})
+        else:
+            orig_cascade = propagate({risk_type: original_pred["risk_score"]})
+            sim_cascade = propagate({risk_type: sim_pred["risk_score"]})
+            # Provide a default profile if none found, for AI reporting
+            try:
+                profile = get_profile("METRO_DENSE_URBAN")
+                profile_data = {"id": profile.region_id, "name": profile.name, "tags": profile.tags}
+            except:
+                pass
+
+        # ── Enrich cascade with convenience fields for frontend ───────────
+        def enrich(c):
+            c["top_secondary_impacts"] = c.get("secondary_impacts", [])[:6]
+            c["top_tertiary_impacts"] = c.get("tertiary_impacts", [])[:6]
+            c["asset_impact_ranking"] = c.get("asset_impact_scores", [])[:7]
+            c["domino_paths"] = c.get("propagation_trace", [])[:8]
+            return c
+
+        orig_cascade = enrich(orig_cascade)
+        sim_cascade = enrich(sim_cascade)
+
+        # ── Optional AI Narrative ─────────────────────────────────────────
+        ai_report = None
+        if use_ai and profile_data:
+            try:
+                or_client = OpenRouterClient(
+                    api_key=config.OPENROUTER_API_KEY,
+                    model=config.OPENROUTER_MODEL,
+                    timeout_s=config.OPENROUTER_TIMEOUT_S,
+                    referer=config.OPENROUTER_REFERER,
+                    title=config.OPENROUTER_TITLE,
+                )
+                ai_report = build_region_ai_report(
+                    region_profile=get_profile(scenario.region_id),
+                    grid_id=gid,
+                    primary_scores=sim_cascade.get("primary_risks", {}),
+                    cascade_result=sim_cascade,
+                    top_drivers=sim_pred["drivers"],
+                    openrouter=or_client,
+                )
+            except:
+                pass
 
         return {
             "grid_id":               gid,
@@ -253,6 +334,10 @@ def predict_single(req: dict):
             "simulated_cascade_score": round(sim_cascade["cascade_score"], 4),
             "cascade_delta":         round(sim_cascade["cascade_score"] - orig_cascade["cascade_score"], 4),
             "horizon_hours":         horizon_hours,
+            "scenario":              scene_data,
+            "region":                profile_data,
+            "cascade_full":          sim_cascade,
+            "ai_report":             ai_report
         }
     except Exception as e:
         import traceback
@@ -672,6 +757,16 @@ def region_cascade_endpoint(req: dict):
                 top_drivers=factors,
                 openrouter=or_client
             )
+
+        return {
+            "region": {
+                "id": profile.region_id,
+                "name": profile.name,
+                "tags": profile.tags,
+            },
+            "cascade": cascade_result,
+            "ai_report": ai_report,
+        }
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:

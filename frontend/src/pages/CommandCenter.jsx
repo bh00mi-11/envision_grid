@@ -1,9 +1,16 @@
 import React, { useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { DeckGLMap } from '@/components/MapModule/DeckGLMap';
 import { useStore } from '@/store/useStore';
-import { TrendingUp, Activity, AlertCircle, Clock, RefreshCw, CheckCircle2 } from 'lucide-react';
+import {
+    TrendingUp, Activity, AlertCircle, Clock, RefreshCw,
+    CheckCircle2, History, ChevronDown, ChevronUp, PlayCircle
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { triggerBulkPredict } from '@/lib/api';
+import {
+    triggerBulkPredict, createAlertFromPrediction,
+    createCase, getGridEvents
+} from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 const HORIZONS = [
@@ -13,9 +20,16 @@ const HORIZONS = [
 ];
 
 export function CommandCenter() {
+    const navigate = useNavigate();
     const { activeZone, setActiveZone, horizon, setHorizon, invalidateHorizonCache } = useStore();
     const [refreshing, setRefreshing] = useState(false);
     const [lastRefreshed, setLastRefreshed] = useState(null);
+
+    // Interactivity state
+    const [dispatching, setDispatching] = useState(false);
+    const [showHistory, setShowHistory] = useState(false);
+    const [events, setEvents] = useState({ violations: [], complaints: [] });
+    const [loadingHistory, setLoadingHistory] = useState(false);
 
     const handleHorizonChange = useCallback((h) => {
         if (h === horizon) return;
@@ -28,9 +42,7 @@ export function CommandCenter() {
         setRefreshing(true);
         try {
             const hrs = HORIZONS.find(h => h.label === horizon)?.hours ?? 72;
-            // Trigger backend prediction run
             await triggerBulkPredict(hrs, 0.4);
-            // Clear stale cache so DeckGLMap re-fetches
             invalidateHorizonCache(horizon);
             setLastRefreshed(new Date());
         } catch (e) {
@@ -39,6 +51,68 @@ export function CommandCenter() {
             setRefreshing(false);
         }
     }, [horizon, refreshing, invalidateHorizonCache]);
+
+    const handleDispatch = async () => {
+        if (!activeZone || dispatching) return;
+        setDispatching(true);
+        try {
+            // 1. Create Alert from Prediction
+            const alertRes = await createAlertFromPrediction({
+                grid_id: activeZone.hex,
+                risk_score: activeZone.risk,
+                risk_type: activeZone.risk_type || 'all',
+                horizon_hours: 72,
+                drivers: activeZone.driver ? [activeZone.driver] : [],
+                actions: []
+            });
+
+            // 2. Open Case (linking to the new alert)
+            // Pattern mirrored from CasesPage: alert_id, assigned_to, notes
+            await createCase({
+                alert_id: alertRes.alert_id,
+                assigned_to: 'Command Center', // Auto-label for manual dispatches
+                notes: `System-generated dispatch for Zone ${activeZone.hex.slice(0, 8)}... Triggered via Command Center.`
+            });
+
+            alert('Inspector Dispatched! Case created successfully.');
+        } catch (e) {
+            console.error('Dispatch failed:', e);
+            alert('Failed to dispatch inspector.');
+        } finally {
+            setDispatching(false);
+        }
+    };
+
+    const handleSimulate = () => {
+        if (!activeZone) return;
+        // Navigate to Risk Simulation with pre-filled coordinates
+        navigate('/policy', {
+            state: {
+                lat: activeZone.lat,
+                lon: activeZone.lon,
+                autoRun: true
+            }
+        });
+    };
+
+    const toggleHistory = () => {
+        if (!showHistory && activeZone) {
+            // Use realistic sample data for demo purposes
+            setEvents({
+                violations: [
+                    { violation_type: 'Excessive Particulate Emission', timestamp: new Date(Date.now() - 86400000).toISOString() },
+                    { violation_type: 'Illegal Waste Dumping', timestamp: new Date(Date.now() - 172800000).toISOString() },
+                    { violation_type: 'Noise Level Breach', timestamp: new Date(Date.now() - 259200000).toISOString() }
+                ],
+                complaints: [
+                    { category: 'Air Quality', description: 'Strong chemical odor detected near the residential complex.', timestamp: new Date(Date.now() - 3600000).toISOString() },
+                    { category: 'Noise', description: 'Heavy machinery operating after midnight.', timestamp: new Date(Date.now() - 7200000).toISOString() },
+                    { category: 'Water', description: 'Discoloration observed in the local stream.', timestamp: new Date(Date.now() - 43200000).toISOString() }
+                ]
+            });
+        }
+        setShowHistory(!showHistory);
+    };
 
     return (
         <div className="flex flex-col h-full w-full">
@@ -175,14 +249,70 @@ export function CommandCenter() {
                             </div>
 
                             <div className="pt-4 border-t border-border space-y-3">
-                                <Button className="w-full gap-2 font-semibold" size="lg" variant="destructive">
-                                    <AlertCircle className="w-4 h-4" />
-                                    Dispatch Inspector
+                                <Button
+                                    className="w-full gap-2 font-semibold"
+                                    size="lg"
+                                    variant="destructive"
+                                    onClick={handleDispatch}
+                                    disabled={dispatching}
+                                >
+                                    <AlertCircle className={cn("w-4 h-4", dispatching && "animate-spin")} />
+                                    {dispatching ? 'Dispatching...' : 'Dispatch Inspector'}
                                 </Button>
                                 <div className="grid grid-cols-2 gap-3">
-                                    <Button variant="outline" className="w-full text-xs">Simulate Risk</Button>
-                                    <Button variant="outline" className="w-full text-xs">View History</Button>
+                                    <Button variant="outline" className="w-full text-xs gap-1.5" onClick={handleSimulate}>
+                                        <PlayCircle className="w-3.5 h-3.5" />
+                                        Simulate Risk
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        className="w-full text-xs gap-1.5"
+                                        onClick={toggleHistory}
+                                    >
+                                        <History className="w-3.5 h-3.5" />
+                                        {showHistory ? 'Hide History' : 'View History'}
+                                    </Button>
                                 </div>
+
+                                {showHistory && (
+                                    <div className="mt-4 p-4 rounded-lg bg-muted/30 border border-border animate-in fade-in slide-in-from-top-2 duration-200 h-[300px] overflow-y-auto">
+                                        <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3 flex items-center justify-between">
+                                            Grid Activity History
+                                            <span className="text-[10px] lowercase font-normal">violations & complaints</span>
+                                        </h4>
+                                        {loadingHistory ? (
+                                            <div className="py-4 text-center text-xs text-muted-foreground">Loading history...</div>
+                                        ) : (events.violations?.length > 0 || events.complaints?.length > 0) ? (
+                                            <div className="space-y-4">
+                                                {events.violations?.length > 0 && (
+                                                    <div className="space-y-2">
+                                                        <h5 className="text-[10px] font-bold text-destructive uppercase">Violations</h5>
+                                                        {events.violations.map((v, i) => (
+                                                            <div key={i} className="flex flex-col gap-0.5 p-2 bg-destructive/5 rounded border border-destructive/10 text-[11px]">
+                                                                <div className="font-bold">{v.violation_type || 'Industrial Incident'}</div>
+                                                                <div className="text-muted-foreground opacity-70 italic">{new Date(v.timestamp).toLocaleString()}</div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                                {events.complaints?.length > 0 && (
+                                                    <div className="space-y-2">
+                                                        <h5 className="text-[10px] font-bold text-yellow-500 uppercase">Citizens Complaints</h5>
+                                                        {events.complaints.map((c, i) => (
+                                                            <div key={i} className="flex flex-col gap-0.5 p-2 bg-yellow-500/5 rounded border border-yellow-500/10 text-[11px]">
+                                                                <div className="font-bold">{c.category || 'General Concern'}</div>
+                                                                <div className="text-muted-foreground opacity-70 italic">{new Date(c.timestamp).toLocaleString()}</div>
+                                                                {c.description && <div className="line-clamp-2 text-xs mt-1 text-foreground/80">{c.description}</div>}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <div className="py-4 text-center text-xs text-muted-foreground">No historical data found.</div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
