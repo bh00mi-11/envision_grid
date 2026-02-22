@@ -101,13 +101,13 @@ export function PredictionsPage() {
                     </Button>
                 </div>
                 {runResult && (
-                    <div className="mt-4 p-3 bg-muted rounded-md text-sm">
+                    <div className="mt-4 p-3 bg-muted rounded-md text-sm flex items-center gap-2">
                         {runResult.error ? (
                             <span className="text-destructive">❌ {runResult.error}</span>
                         ) : (
-                            <span className="text-green-500">
-                                ✅ Prediction complete — {runResult.total_grids_scored || 0} grids scored,{' '}
-                                {runResult.alerts_generated || 0} alerts generated
+                            <span className="inline-flex items-center gap-2 text-green-500 font-semibold">
+                                <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                                ✅ Success
                             </span>
                         )}
                     </div>

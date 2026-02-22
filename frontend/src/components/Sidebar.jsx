@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 
 const navItems = [
     { icon: Map, label: 'Command Center', path: '/' },
-    { icon: Brain, label: 'Predictions', path: '/predictions' },
+    // { icon: Brain, label: 'Predictions', path: '/predictions' },
     { icon: AlertTriangle, label: 'Alerts Center', path: '/alerts' },
     { icon: Flame, label: 'Risk Hotspots', path: '/hotspots' },
     { icon: Briefcase, label: 'Case Management', path: '/cases' },
@@ -27,7 +27,6 @@ const navItems = [
     { icon: Sliders, label: 'Risk Simulation', path: '/policy' },
     { icon: Upload, label: 'Data Ingestion', path: '/ingest' },
     { icon: BarChart3, label: 'Analytics', path: '/analytics' },
-    { icon: Sparkles, label: '🎭 Demo Mode', path: '/demo' },
     { icon: Eye, label: '🎯 Risk Visualized', path: '/risk-viz' },
 ];
 
